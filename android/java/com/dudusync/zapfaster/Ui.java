@@ -1,5 +1,13 @@
 package com.dudusync.zapfaster;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Shader;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
@@ -85,5 +93,80 @@ final class Ui {
         }
         view.setGravity(Gravity.CENTER_VERTICAL);
         return view;
+    }
+
+    public static final class CircleAvatar extends Drawable {
+        private final Bitmap bitmap;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        public CircleAvatar(Bitmap bitmap) {
+            this.bitmap = bitmap;
+            paint.setShader(new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            float cx = bounds.centerX();
+            float cy = bounds.centerY();
+            float radius = Math.min(bounds.width(), bounds.height()) / 2f;
+            canvas.drawCircle(cx, cy, radius, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    public static final class Avatars {
+        private static final java.util.Map<String, Bitmap> CACHE = new java.util.HashMap<>();
+        private static final java.util.Set<String> REQUESTED = new java.util.HashSet<>();
+
+        public static Bitmap get(String chatId) {
+            synchronized (CACHE) { return CACHE.get(chatId); }
+        }
+
+        public static boolean requested(String chatId) {
+            synchronized (REQUESTED) { return REQUESTED.contains(chatId); }
+        }
+
+        public static void markRequested(String chatId) {
+            synchronized (REQUESTED) { REQUESTED.add(chatId); }
+        }
+
+        public static void fetch(final Context context, final String chatId, final String url,
+                                 final Runnable done) {
+            synchronized (REQUESTED) {
+                if (!REQUESTED.add(chatId)) return;
+            }
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        java.net.HttpURLConnection connection =
+                                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        connection.setConnectTimeout(5000);
+                        connection.setReadTimeout(8000);
+                        connection.setDoInput(true);
+                        connection.connect();
+                        int status = connection.getResponseCode();
+                        if (status / 100 != 2) throw new java.io.IOException("HTTP " + status);
+                        Bitmap raw = BitmapFactory.decodeStream(connection.getInputStream());
+                        connection.disconnect();
+                        if (raw == null) throw new java.io.IOException("empty image");
+                        int side = Math.min(raw.getWidth(), raw.getHeight());
+                        Bitmap cropped = Bitmap.createBitmap(raw,
+                                (raw.getWidth() - side) / 2, (raw.getHeight() - side) / 2, side, side);
+                        Bitmap small = Bitmap.createScaledBitmap(cropped, 96, 96, true);
+                        synchronized (CACHE) { CACHE.put(chatId, small); }
+                        java.io.File out = new java.io.File(context.getCacheDir(),
+                                "avatar-" + Math.abs(chatId.hashCode()) + ".jpg");
+                        java.io.OutputStream stream = new java.io.FileOutputStream(out);
+                        small.compress(Bitmap.CompressFormat.JPEG, 82, stream);
+                        stream.close();
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }, "avatar-loader").start();
+        }
     }
 }

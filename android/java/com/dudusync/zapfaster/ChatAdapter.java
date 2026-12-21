@@ -107,8 +107,14 @@ final class ChatAdapter extends BaseAdapter {
         if (chat == null) return row;
         String id = chat.optString("id");
         String name = chat.optString("name");
-        holder.avatar.setText(Ui.initial(name));
-        holder.avatar.setBackground(Ui.rounded(Ui.colorFor(id), 17, context));
+        android.graphics.Bitmap avatarBitmap = Ui.Avatars.get(id);
+        if (avatarBitmap != null) {
+            holder.avatar.setText("");
+            holder.avatar.setBackground(new Ui.CircleAvatar(avatarBitmap));
+        } else {
+            holder.avatar.setText(Ui.initial(name));
+            holder.avatar.setBackground(Ui.rounded(Ui.colorFor(id), 17, context));
+        }
         holder.name.setText(name.isEmpty() ? "Conversa" : name);
         holder.last.setText(chat.optString("last"));
         holder.time.setText(Ui.time(chat.optLong("ts")));

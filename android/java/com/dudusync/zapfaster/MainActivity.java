@@ -48,6 +48,9 @@ public final class MainActivity extends Activity implements Core.Listener {
     private ListView messagesList;
     private EditText compose;
     private android.media.MediaPlayer player;
+    private android.media.MediaRecorder recorder;
+    private java.io.File recordingFile;
+    private long recordStart;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,6 +82,51 @@ public final class MainActivity extends Activity implements Core.Listener {
         visibleChat = null;
         Core.removeListener(this);
         super.onPause();
+    }
+
+    private void toggleRecording(ImageView mic) {
+        if (recorder != null) {
+            long duration = android.os.SystemClock.elapsedRealtime() - recordStart;
+            try {
+                recorder.stop();
+            } catch (Exception ignored) {
+            }
+            recorder.release();
+            recorder = null;
+            mic.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(this, 18), this));
+            if (recordingFile != null && recordingFile.exists() && conversation != null) {
+                Core.sendVoice(conversation, recordingFile.getAbsolutePath(), duration);
+            }
+            recordingFile = null;
+            return;
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9);
+            return;
+        }
+        try {
+            recordingFile = new java.io.File(getCacheDir(), "voice-" + System.currentTimeMillis() + ".ogg");
+            recorder = new android.media.MediaRecorder();
+            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.OGG);
+            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.OPUS);
+            recorder.setAudioSamplingRate(16000);
+            recorder.setAudioChannels(1);
+            recorder.setAudioEncodingBitRate(24000);
+            recorder.setOutputFile(recordingFile.getAbsolutePath());
+            recorder.prepare();
+            recorder.start();
+            recordStart = android.os.SystemClock.elapsedRealtime();
+            mic.setBackground(Ui.rounded(0xFFE53935, Ui.dp(this, 18), this));
+            Toast.makeText(this, "Gravando… toque de novo para enviar", Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            if (recorder != null) {
+                try { recorder.release(); } catch (Exception ignored) {}
+                recorder = null;
+            }
+            Toast.makeText(this, "Não foi possível gravar áudio", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void playAudio(String path) {
@@ -115,6 +163,11 @@ public final class MainActivity extends Activity implements Core.Listener {
     @Override
     protected void onDestroy() {
         Core.removeListener(this);
+        if (recorder != null) {
+            try { recorder.stop(); } catch (Exception ignored) {}
+            recorder.release();
+            recorder = null;
+        }
         if (player != null) {
             try { player.stop(); } catch (Exception ignored) {}
             player.release();
@@ -202,6 +255,20 @@ public final class MainActivity extends Activity implements Core.Listener {
                 updateMessagesOnly();
             } else {
                 updateChatsOnly();
+            }
+        } else if ("avatar".equals(type)) {
+            final String chat = event.optString("chat");
+            final String url = event.optString("url");
+            if (!chat.isEmpty() && !url.isEmpty()) {
+                Ui.Avatars.fetch(this, chat, url, new Runnable() {
+                    @Override public void run() {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                if (chatAdapter != null) chatAdapter.notifyDataSetChanged();
+                            }
+                        });
+                    }
+                });
             }
         } else if ("media".equals(type) && "audio".equals(event.optString("kind"))) {
             playAudio(event.optString("path"));
@@ -371,6 +438,15 @@ public final class MainActivity extends Activity implements Core.Listener {
         list.setFadingEdgeLength(0);
         chatAdapter = new ChatAdapter(this, chats);
         list.setAdapter(chatAdapter);
+        for (int i = 0; i < Math.min(12, chats.length()); i++) {
+            JSONObject chat = chats.optJSONObject(i);
+            if (chat == null) continue;
+            String id = chat.optString("id");
+            if (!id.isEmpty() && !Ui.Avatars.requested(id)) {
+                Ui.Avatars.markRequested(id);
+                Core.fetchAvatar(id);
+            }
+        }
         list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(android.widget.AdapterView<?> parent, View view,
@@ -401,7 +477,7 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
 
-        LinearLayout layout = column(34, 28, 12);
+        LinearLayout layout = column(34, 34, 12);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -426,7 +502,14 @@ public final class MainActivity extends Activity implements Core.Listener {
         int avatarSize = Ui.dp(this, 26);
         avatar.setLayoutParams(new LinearLayout.LayoutParams(avatarSize, avatarSize));
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(Ui.rounded(Ui.colorFor(chatId), 13, this));
+        android.graphics.Bitmap conversationAvatar = Ui.Avatars.get(chatId);
+        if (conversationAvatar != null) {
+            avatar.setText("");
+            avatar.setBackground(new Ui.CircleAvatar(conversationAvatar));
+        } else {
+            avatar.setText(Ui.initial(name));
+            avatar.setBackground(Ui.rounded(Ui.colorFor(chatId), 13, this));
+        }
         LinearLayout.LayoutParams avatarParams =
                 (LinearLayout.LayoutParams) avatar.getLayoutParams();
         avatarParams.leftMargin = Ui.dp(this, 2);
@@ -499,6 +582,20 @@ public final class MainActivity extends Activity implements Core.Listener {
         composer.addView(compose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        final ImageView mic = new ImageView(this);
+        mic.setImageResource(R.drawable.ic_mic);
+        int micSize = Ui.dp(this, 36);
+        mic.setBackground(Ui.rounded(Ui.SURFACE_2, micSize / 2f, this));
+        mic.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
+        LinearLayout.LayoutParams micParams = new LinearLayout.LayoutParams(micSize, micSize);
+        micParams.leftMargin = Ui.dp(this, 4);
+        mic.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                toggleRecording(mic);
+            }
+        });
+        composer.addView(mic, micParams);
+
         ImageView send = new ImageView(this);
         send.setImageResource(R.drawable.ic_send);
         int sendSize = Ui.dp(this, 36);
@@ -515,7 +612,7 @@ public final class MainActivity extends Activity implements Core.Listener {
         composer.addView(send, sendParams);
 
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(
-                Ui.dp(this, 138), composerHeight);
+                Ui.dp(this, 158), composerHeight);
         composerParams.gravity = Gravity.CENTER_HORIZONTAL;
         layout.addView(composer, composerParams);
         setRoot(layout);

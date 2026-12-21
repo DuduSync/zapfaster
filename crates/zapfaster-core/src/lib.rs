@@ -16,11 +16,14 @@ use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
 use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable, MediaType};
 use whatsapp_rust::features::PresencePolicy;
+use whatsapp_rust::media::{audio_message, AudioOptions};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::presence::ReceiptType;
+use whatsapp_rust::upload::UploadOptions;
 use whatsapp_rust::wacore::history_sync::{HistorySyncStream, MAX_DECOMPRESSED};
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::Message as ProtobufMessage;
+use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType};
 
 const MAX_CHATS: usize = 50;
 const MAX_MESSAGES_PER_CHAT: usize = 120;
@@ -770,7 +773,7 @@ impl Core {
             Ok(bytes) => bytes,
             Err(_) => return,
         };
-        let message = match wa::Message::parse_from_bytes(&bytes) {
+        let message = match wa::Message::decode(&bytes[..]) {
             Ok(message) => message,
             Err(_) => return,
         };
@@ -840,6 +843,137 @@ impl Core {
                         "message": format!("Falha no áudio: {error}"),
                     }));
                 }
+            }
+        });
+    }
+
+    fn send_voice(self: &Arc<Self>, chat_id: &str, path: &str, duration_ms: u64) {
+        let jid: Jid = match chat_id.parse() {
+            Ok(jid) => jid,
+            Err(_) => {
+                self.emit(serde_json::json!({ "type": "error", "message": "Conversa inválida" }));
+                return;
+            }
+        };
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                self.emit(
+                    serde_json::json!({ "type": "error", "message": "Áudio não encontrado" }),
+                );
+                return;
+            }
+        };
+        let client = self.client.lock().ok().and_then(|c| c.clone());
+        let handle = self.runtime.lock().ok().and_then(|h| h.clone());
+        let (Some(client), Some(handle)) = (client, handle) else {
+            self.emit(serde_json::json!({ "type": "error", "message": "Sem conexão" }));
+            return;
+        };
+        let ts = now_secs();
+        let local_id = format!("local-{ts}");
+        if let Ok(mut archive) = self.archive.lock() {
+            if let Some(entry) = archive.chats.get_mut(chat_id) {
+                entry.last = "🎤 Áudio".to_string();
+                entry.ts = ts;
+            }
+            let messages = archive.messages.entry(chat_id.to_string()).or_default();
+            messages.push(StoredMsg {
+                id: local_id.clone(),
+                from_me: true,
+                sender: "Você".to_string(),
+                text: "🎤 Áudio".to_string(),
+                ts,
+                pending: true,
+                status: 0,
+                raw: String::new(),
+            });
+        }
+        self.save_archive();
+        self.emit(serde_json::json!({ "type": "refresh" }));
+
+        let this = Arc::clone(self);
+        let chat = chat_id.to_string();
+        handle.spawn(async move {
+            match client
+                .upload(bytes, MediaType::Audio, UploadOptions::default())
+                .await
+            {
+                Ok(upload) => {
+                    let mut options = AudioOptions::default();
+                    options.ptt = Some(true);
+                    options.duration_seconds = Some((duration_ms / 1000) as u32);
+                    let message = audio_message(upload, options);
+                    match client.send_message(jid, message).await {
+                        Ok(sent) => {
+                            let real_id = sent.message_id.as_str().to_string();
+                            if let Ok(mut archive) = this.archive.lock() {
+                                if let Some(messages) = archive.messages.get_mut(&chat) {
+                                    if let Some(m) = messages.iter_mut().find(|m| m.id == local_id)
+                                    {
+                                        m.id = real_id;
+                                        m.pending = false;
+                                        m.status = 1;
+                                    }
+                                }
+                            }
+                            this.save_archive();
+                            this.emit(serde_json::json!({ "type": "refresh" }));
+                        }
+                        Err(error) => {
+                            this.emit(serde_json::json!({
+                                "type": "error",
+                                "message": format!("Falha ao enviar áudio: {error}"),
+                            }));
+                        }
+                    }
+                }
+                Err(error) => {
+                    this.emit(serde_json::json!({
+                        "type": "error",
+                        "message": format!("Falha no upload: {error}"),
+                    }));
+                }
+            }
+        });
+    }
+
+    fn fetch_avatar(self: &Arc<Self>, chat_id: &str) {
+        let jid: Jid = match chat_id.parse() {
+            Ok(jid) => jid,
+            Err(_) => return,
+        };
+        let client = self.client.lock().ok().and_then(|c| c.clone());
+        let handle = self.runtime.lock().ok().and_then(|h| h.clone());
+        let (Some(client), Some(handle)) = (client, handle) else {
+            return;
+        };
+        let this = Arc::clone(self);
+        let chat = chat_id.to_string();
+        handle.spawn(async move {
+            let target = if chat.ends_with("@g.us") {
+                ProfilePictureTarget::Group(&jid)
+            } else {
+                ProfilePictureTarget::Contact(&jid)
+            };
+            match client
+                .pictures()
+                .lookup(ProfilePictureRequest::new(
+                    target,
+                    ProfilePictureType::Preview,
+                ))
+                .await
+            {
+                Ok(lookup) => {
+                    if let Some(picture) = lookup.found() {
+                        this.emit(serde_json::json!({
+                            "type": "avatar",
+                            "chat": chat,
+                            "url": picture.url,
+                        }));
+                    }
+                }
+                Err(error) => log::warn!("avatar lookup failed: {error}"),
             }
         });
     }
@@ -1264,6 +1398,39 @@ pub extern "system" fn Java_com_dudusync_zapfaster_Core_nativeSendText(
     };
     if let Some(core) = CORE.get() {
         core.send_text(&chat_id, &text);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_dudusync_zapfaster_Core_nativeSendVoice(
+    mut env: JNIEnv,
+    _class: JClass,
+    chat_id: JString,
+    path: JString,
+    duration_ms: i64,
+) {
+    let (Some(chat_id), Some(path)) = (
+        jstring_arg(&mut env, &chat_id),
+        jstring_arg(&mut env, &path),
+    ) else {
+        return;
+    };
+    if let Some(core) = CORE.get() {
+        core.send_voice(&chat_id, &path, duration_ms.max(0) as u64);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_dudusync_zapfaster_Core_nativeFetchAvatar(
+    mut env: JNIEnv,
+    _class: JClass,
+    chat_id: JString,
+) {
+    let Some(chat_id) = jstring_arg(&mut env, &chat_id) else {
+        return;
+    };
+    if let Some(core) = CORE.get() {
+        core.fetch_avatar(&chat_id);
     }
 }
 

@@ -71,6 +71,8 @@ public final class Core {
     private static native void nativeSendText(String chatId, String text);
     private static native void nativeMarkRead(String chatId);
     private static native void nativeDownloadAudio(String msgId);
+    private static native void nativeSendVoice(String chatId, String path, long durationMs);
+    private static native void nativeFetchAvatar(String chatId);
 
     public static void start(Context context) {
         nativeStart(CALLBACK, context.getFilesDir().getAbsolutePath());
@@ -110,5 +112,13 @@ public final class Core {
 
     public static void downloadAudio(String msgId) {
         nativeDownloadAudio(msgId);
+    }
+
+    public static void sendVoice(String chatId, String path, long durationMs) {
+        nativeSendVoice(chatId, path, durationMs);
+    }
+
+    public static void fetchAvatar(String chatId) {
+        nativeFetchAvatar(chatId);
     }
 }
