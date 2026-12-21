@@ -1,0 +1,45 @@
+name: reverse-whatsapp-wear
+
+on:
+  workflow_dispatch:
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download official WhatsApp Wear APK (analysis asset)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ASSET=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/DuduSync/zapfaster/releases/492022356/assets" \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')
+          curl -sL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+            "https://api.github.com/repos/DuduSync/zapfaster/releases/assets/$ASSET" -o base.apk
+          ls -lh base.apk
+
+      - name: Get JADX
+        run: |
+          curl -sL "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip" -o jadx.zip
+          unzip -q jadx.zip
+
+      - name: Decompile classes
+        run: ./jadx/bin/jadx -d decompiled --no-res -j 4 base.apk
+
+      - name: Pack relevant sources
+        run: |
+          mkdir -p out
+          echo "whatsapp classes: $(find decompiled/sources/com/whatsapp -type f | wc -l)"
+          tar czf out/whatsapp-classes.tgz -C decompiled/sources com/whatsapp com/meta/wearable
+          ls -lh out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-decompiled
+          path: out/whatsapp-classes.tgz
+          if-no-files-found: error
