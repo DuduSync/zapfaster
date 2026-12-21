@@ -327,12 +327,16 @@ public final class MainActivity extends Activity implements Core.Listener {
         list.setFadingEdgeLength(0);
         chatAdapter = new ChatAdapter(this, chats);
         list.setAdapter(chatAdapter);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            JSONObject chat = chats.optJSONObject(position);
-            if (chat == null) return;
-            conversation = chat.optString("id");
-            draft = "";
-            showConversation(conversation);
+        list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(android.widget.AdapterView<?> parent, View view,
+                                    int position, long id) {
+                JSONObject chat = chats.optJSONObject(position);
+                if (chat == null) return;
+                conversation = chat.optString("id");
+                draft = "";
+                showConversation(conversation);
+            }
         });
         layout.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -363,10 +367,13 @@ public final class MainActivity extends Activity implements Core.Listener {
         int backSize = Ui.dp(this, 36);
         back.setLayoutParams(new LinearLayout.LayoutParams(backSize, backSize));
         back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> {
-            conversation = null;
-            visibleChat = null;
-            render();
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                conversation = null;
+                visibleChat = null;
+                render();
+            }
         });
         header.addView(back);
 
@@ -423,13 +430,16 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
             @Override public void afterTextChanged(Editable s) {}
         });
-        compose.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEND
-                    || actionId == EditorInfo.IME_ACTION_DONE) {
-                sendMessage();
-                return true;
+        compose.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_SEND
+                        || actionId == EditorInfo.IME_ACTION_DONE) {
+                    sendMessage();
+                    return true;
+                }
+                return false;
             }
-            return false;
         });
         composer.addView(compose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -441,7 +451,12 @@ public final class MainActivity extends Activity implements Core.Listener {
         send.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(sendSize, sendSize);
         sendParams.leftMargin = Ui.dp(this, 5);
-        send.setOnClickListener(v -> sendMessage());
+        send.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                sendMessage();
+            }
+        });
         composer.addView(send, sendParams);
 
         layout.addView(composer, new LinearLayout.LayoutParams(
