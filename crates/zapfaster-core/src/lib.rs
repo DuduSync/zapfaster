@@ -7,14 +7,15 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jstring;
 use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
-use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable, MediaType};
+use whatsapp_rust::download::{DownloadLimits, DownloadParams, MediaType};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::media::{audio_message, AudioOptions};
 use whatsapp_rust::prelude::*;
@@ -23,12 +24,35 @@ use whatsapp_rust::upload::UploadOptions;
 use whatsapp_rust::wacore::history_sync::{HistorySyncStream, MAX_DECOMPRESSED};
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::Message as ProtobufMessage;
+use whatsapp_rust::{HistorySyncAdmission, HistorySyncDecision, HistorySyncMetadata};
 use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType};
 
-const MAX_CHATS: usize = 50;
-const MAX_MESSAGES_PER_CHAT: usize = 120;
-const MAX_TEXT_CHARS: usize = 4000;
+const MAX_CHATS: usize = 40;
+const MAX_MESSAGES_PER_CHAT: usize = 80;
+const MAX_TEXT_CHARS: usize = 1000;
 const MAX_QR_CHARS: usize = 600;
+
+/// Keeps history sync cheap: accept the initial bootstrap and one recent
+/// chunk, reject the rest (they cost CPU, RAM and radio on a watch).
+struct HistoryDiet {
+    recent_seen: AtomicBool,
+}
+
+impl HistorySyncAdmission for HistoryDiet {
+    fn decide(&self, metadata: &HistorySyncMetadata<'_>) -> HistorySyncDecision {
+        match metadata.sync_type {
+            Some(0) | Some(2) => HistorySyncDecision::Accept,
+            Some(3) => {
+                if self.recent_seen.swap(true, Ordering::Relaxed) {
+                    HistorySyncDecision::RejectAndAcknowledge
+                } else {
+                    HistorySyncDecision::Accept
+                }
+            }
+            _ => HistorySyncDecision::RejectAndAcknowledge,
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Android logging (logcat) + `log` bridge for whatsapp-rust
@@ -773,7 +797,7 @@ impl Core {
             Ok(bytes) => bytes,
             Err(_) => return,
         };
-        let message = match wa::Message::decode(&bytes[..]) {
+        let message = match wa::Message::decode(&mut &bytes[..]) {
             Ok(message) => message,
             Err(_) => return,
         };
@@ -1168,6 +1192,9 @@ impl Core {
         let builder = Bot::builder()
             .with_backend(store)
             .with_presence_policy(PresencePolicy::Manual)
+            .with_history_sync_admission(HistoryDiet {
+                recent_seen: AtomicBool::new(false),
+            })
             .with_device_props(
                 DevicePropsOverride::new()
                     .with_os("ZapFaster")
@@ -1190,10 +1217,19 @@ impl Core {
                 let core = Arc::clone(&c_msg);
                 async move { core.on_live_message(ctx) }
             })
-            .on_event(move |event, _client| {
-                let core = Arc::clone(&c_ev);
-                async move { core.on_bot_event(event).await }
-            });
+            .on_event_for(
+                &[
+                    EventKind::HistorySync,
+                    EventKind::ServerAck,
+                    EventKind::Receipt,
+                    EventKind::Disconnected,
+                    EventKind::LoggedOut,
+                ],
+                move |event, _client| {
+                    let core = Arc::clone(&c_ev);
+                    async move { core.on_bot_event(event).await }
+                },
+            );
 
         match builder.build().await {
             Ok(bot) => {
