@@ -47,6 +47,7 @@ public final class MainActivity extends Activity implements Core.Listener {
     private MessageAdapter messageAdapter;
     private ListView messagesList;
     private EditText compose;
+    private android.media.MediaPlayer player;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,9 +81,45 @@ public final class MainActivity extends Activity implements Core.Listener {
         super.onPause();
     }
 
+    private void playAudio(String path) {
+        try {
+            if (player != null) {
+                try { player.stop(); } catch (Exception ignored) {}
+                player.release();
+                player = null;
+            }
+            if (path == null || path.isEmpty()) return;
+            player = new android.media.MediaPlayer();
+            player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            player.setDataSource(path);
+            player.prepareAsync();
+            player.setOnPreparedListener(new android.media.MediaPlayer.OnPreparedListener() {
+                @Override public void onPrepared(android.media.MediaPlayer mp) {
+                    mp.start();
+                }
+            });
+            player.setOnErrorListener(new android.media.MediaPlayer.OnErrorListener() {
+                @Override public boolean onError(android.media.MediaPlayer mp, int what, int extra) {
+                    Toast.makeText(MainActivity.this, "Não foi possível tocar o áudio", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+            });
+        } catch (Exception error) {
+            Toast.makeText(this, "Não foi possível tocar o áudio", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     @Override
     protected void onDestroy() {
         Core.removeListener(this);
+        if (player != null) {
+            try { player.stop(); } catch (Exception ignored) {}
+            player.release();
+            player = null;
+        }
         super.onDestroy();
     }
 
@@ -166,6 +203,8 @@ public final class MainActivity extends Activity implements Core.Listener {
             } else {
                 updateChatsOnly();
             }
+        } else if ("media".equals(type) && "audio".equals(event.optString("kind"))) {
+            playAudio(event.optString("path"));
         } else if ("error".equals(type)) {
             String message = event.optString("message");
             if (!message.isEmpty()) Toast.makeText(this, message, Toast.LENGTH_SHORT).show();

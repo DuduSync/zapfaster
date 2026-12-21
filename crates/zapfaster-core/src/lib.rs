@@ -14,11 +14,13 @@ use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jstring;
 use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
+use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable, MediaType};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::wacore::history_sync::{HistorySyncStream, MAX_DECOMPRESSED};
 use whatsapp_rust::wacore::store::DevicePropsOverride;
+use whatsapp_rust::waproto::protobuf::Message as ProtobufMessage;
 
 const MAX_CHATS: usize = 50;
 const MAX_MESSAGES_PER_CHAT: usize = 120;
@@ -107,6 +109,8 @@ struct StoredMsg {
     pending: bool,
     #[serde(default)]
     status: u8,
+    #[serde(default)]
+    raw: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -273,6 +277,20 @@ fn extract_text(msg: &wa::Message) -> String {
     "Mensagem".to_string()
 }
 
+fn raw_for_media(message: &wa::Message) -> String {
+    let base = message.get_base_message();
+    let has_media = base.audio_message.as_option().is_some()
+        || base.image_message.as_option().is_some()
+        || base.video_message.as_option().is_some()
+        || base.document_message.as_option().is_some()
+        || base.sticker_message.as_option().is_some();
+    if !has_media {
+        return String::new();
+    }
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(message.encode_to_vec())
+}
+
 // ---------------------------------------------------------------------------
 // History sync (streamed, one conversation at a time)
 // ---------------------------------------------------------------------------
@@ -340,6 +358,7 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
             ts,
             pending: false,
             status: 0,
+            raw: raw_for_media(body),
         });
     }
     messages.sort_by_key(|m| m.ts);
@@ -678,6 +697,7 @@ impl Core {
                     ts,
                     pending: false,
                     status: 0,
+                    raw: raw_for_media(&ctx.message),
                 });
                 messages.sort_by_key(|m| m.ts);
                 if messages.len() > MAX_MESSAGES_PER_CHAT {
@@ -730,6 +750,100 @@ impl Core {
         }
     }
 
+    fn download_audio(self: &Arc<Self>, msg_id: &str) {
+        use base64::Engine;
+        let raw = match self.archive.lock() {
+            Ok(archive) => archive
+                .messages
+                .values()
+                .flat_map(|messages| messages.iter())
+                .find(|m| m.id == msg_id)
+                .map(|m| m.raw.clone())
+                .unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        if raw.is_empty() {
+            self.emit(serde_json::json!({ "type": "error", "message": "Áudio indisponível" }));
+            return;
+        }
+        let bytes = match base64::engine::general_purpose::STANDARD.decode(raw) {
+            Ok(bytes) => bytes,
+            Err(_) => return,
+        };
+        let message = match wa::Message::parse_from_bytes(&bytes) {
+            Ok(message) => message,
+            Err(_) => return,
+        };
+        let base = message.get_base_message();
+        let Some(audio) = base.audio_message.as_option() else {
+            return;
+        };
+        let path = audio.direct_path.clone().unwrap_or_default();
+        let key = audio.media_key.clone().unwrap_or_default();
+        let sha = audio.file_sha256.clone().unwrap_or_default();
+        let enc_sha = audio.file_enc_sha256.clone().unwrap_or_default();
+        let length = audio.file_length.unwrap_or(0);
+        let params = match DownloadParams::encrypted(
+            &path,
+            &key,
+            &sha,
+            &enc_sha,
+            length,
+            MediaType::Audio,
+        ) {
+            Ok(params) => params,
+            Err(error) => {
+                self.emit(serde_json::json!({
+                    "type": "error",
+                    "message": format!("Áudio inválido: {error}"),
+                }));
+                return;
+            }
+        };
+        let client = self.client.lock().ok().and_then(|c| c.clone());
+        let handle = self.runtime.lock().ok().and_then(|h| h.clone());
+        let (Some(client), Some(handle)) = (client, handle) else {
+            self.emit(serde_json::json!({ "type": "error", "message": "Sem conexão" }));
+            return;
+        };
+        let this = Arc::clone(self);
+        let id = msg_id.to_string();
+        handle.spawn(async move {
+            match client.download(&params, DownloadLimits::default()).await {
+                Ok(decrypted) => {
+                    let safe: String = id
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                        .collect();
+                    let dir = this.files_dir.join("cache");
+                    if std::fs::create_dir_all(&dir).is_ok() {
+                        let out = dir.join(format!("audio-{safe}.ogg"));
+                        if std::fs::write(&out, decrypted).is_ok() {
+                            this.emit(serde_json::json!({
+                                "type": "media",
+                                "kind": "audio",
+                                "path": out.to_string_lossy(),
+                                "msgId": id,
+                            }));
+                            return;
+                        }
+                    }
+                    this.emit(serde_json::json!({
+                        "type": "error",
+                        "message": "Não foi possível salvar o áudio",
+                    }));
+                }
+                Err(error) => {
+                    log::warn!("audio download failed: {error}");
+                    this.emit(serde_json::json!({
+                        "type": "error",
+                        "message": format!("Falha no áudio: {error}"),
+                    }));
+                }
+            }
+        });
+    }
+
     fn send_text(self: &Arc<Self>, chat_id: &str, text: &str) {
         let text = text.trim();
         if text.is_empty() {
@@ -764,6 +878,7 @@ impl Core {
                 ts,
                 pending: true,
                 status: 0,
+                raw: String::new(),
             });
             if messages.len() > MAX_MESSAGES_PER_CHAT {
                 let cut = messages.len() - MAX_MESSAGES_PER_CHAT;
@@ -1149,6 +1264,20 @@ pub extern "system" fn Java_com_dudusync_zapfaster_Core_nativeSendText(
     };
     if let Some(core) = CORE.get() {
         core.send_text(&chat_id, &text);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_dudusync_zapfaster_Core_nativeDownloadAudio(
+    mut env: JNIEnv,
+    _class: JClass,
+    msg_id: JString,
+) {
+    let Some(msg_id) = jstring_arg(&mut env, &msg_id) else {
+        return;
+    };
+    if let Some(core) = CORE.get() {
+        core.download_audio(&msg_id);
     }
 }
 

@@ -70,6 +70,7 @@ public final class Core {
     private static native String nativeMessages(String chatId);
     private static native void nativeSendText(String chatId, String text);
     private static native void nativeMarkRead(String chatId);
+    private static native void nativeDownloadAudio(String msgId);
 
     public static void start(Context context) {
         nativeStart(CALLBACK, context.getFilesDir().getAbsolutePath());
@@ -105,5 +106,9 @@ public final class Core {
 
     public static void markRead(String chatId) {
         nativeMarkRead(chatId);
+    }
+
+    public static void downloadAudio(String msgId) {
+        nativeDownloadAudio(msgId);
     }
 }

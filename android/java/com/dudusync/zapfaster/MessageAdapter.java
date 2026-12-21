@@ -140,6 +140,18 @@ final class MessageAdapter extends BaseAdapter {
         LinearLayout bubble = (LinearLayout) row.getChildAt(0);
         bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 13, context));
         holder.text.setText(message.optString("text"));
+        final String msgId = message.optString("id");
+        String text = message.optString("text");
+        if (text.startsWith("🎤")) {
+            holder.text.setText("▶ " + text);
+            holder.text.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Core.downloadAudio(msgId);
+                }
+            });
+        } else {
+            holder.text.setOnClickListener(null);
+        }
         String meta = Ui.time(message.optLong("ts"));
         if (message.optBoolean("fromMe")) {
             int status = message.optInt("status", 0);
