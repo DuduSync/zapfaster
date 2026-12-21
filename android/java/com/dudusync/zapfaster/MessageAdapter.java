@@ -118,7 +118,9 @@ final class MessageAdapter extends BaseAdapter {
             holder.text = new TextView(context);
             holder.text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             holder.text.setTextColor(Ui.TEXT);
-            holder.text.setMaxWidth(Ui.dp(context, 158));
+            holder.text.setMaxWidth(Ui.dp(context, 132));
+            holder.text.setMaxLines(12);
+            holder.text.setEllipsize(android.text.TextUtils.TruncateAt.END);
             holder.text.setTextIsSelectable(false);
             bubble.addView(holder.text);
 

@@ -406,8 +406,7 @@ public final class MainActivity extends Activity implements Core.Listener {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 26));
-        header.setBackground(Ui.rounded(Ui.SURFACE, 14, this));
-        header.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        header.setPadding(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
         TextView brand = Ui.label(this, "ZapFaster", 16, Ui.TEXT, true);
         header.addView(brand, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

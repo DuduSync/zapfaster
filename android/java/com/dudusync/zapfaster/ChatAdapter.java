@@ -56,7 +56,7 @@ final class ChatAdapter extends BaseAdapter {
 
             holder = new Holder();
             holder.avatar = new TextView(context);
-            int avatarSize = Ui.dp(context, 34);
+            int avatarSize = Ui.dp(context, 38);
             holder.avatar.setLayoutParams(new LinearLayout.LayoutParams(avatarSize, avatarSize));
             holder.avatar.setGravity(Gravity.CENTER);
             holder.avatar.setTextColor(Ui.TEXT);
@@ -97,7 +97,9 @@ final class ChatAdapter extends BaseAdapter {
             holder.unread.setTypeface(Typeface.create("sans-serif-bold", Typeface.BOLD));
             holder.unread.setBackground(Ui.rounded(Ui.GREEN, 9, context));
             holder.unread.setVisibility(View.GONE);
-            row.addView(holder.unread);
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(badge, badge);
+            badgeParams.leftMargin = Ui.dp(context, 5);
+            top.addView(holder.unread, badgeParams);
             row.setTag(holder);
         } else {
             holder = (Holder) row.getTag();
