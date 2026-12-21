@@ -1,0 +1,56 @@
+name: zapfaster-wear-apk
+
+on:
+  push:
+    branches: [wear-os]
+    paths:
+      - 'crates/**'
+      - 'android/**'
+      - 'scripts/**'
+      - '.github/workflows/wear.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'crates/zapfaster-core -> target'
+
+      - name: Install Android SDK pieces and NDK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.3.13750724"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build Rust core for both ABIs
+        run: |
+          cd crates/zapfaster-core
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../android/jniLibs build --release
+
+      - name: Assemble signed APK
+        run: bash scripts/build-apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zapfaster-apk
+          path: dist/*.apk
+          if-no-files-found: error

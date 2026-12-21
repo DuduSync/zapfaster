@@ -1,0 +1,473 @@
+package com.dudusync.zapfaster;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class MainActivity extends Activity implements Core.Listener {
+    public static final String EXTRA_CHAT_ID = CoreService.EXTRA_CHAT_ID;
+
+    private static String visibleChat = null;
+    private static boolean resumed = false;
+
+    public static boolean isShowingChat(String chatId) {
+        return resumed && chatId != null && chatId.equals(visibleChat);
+    }
+
+    private FrameLayout root;
+    private String state = "starting";
+    private String qr = "";
+    private JSONArray chats = new JSONArray();
+    private JSONArray messages = new JSONArray();
+    private String conversation = null;
+    private String pendingChat = null;
+    private String draft = "";
+
+    private ChatAdapter chatAdapter;
+    private MessageAdapter messageAdapter;
+    private ListView messagesList;
+    private EditText compose;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        configureWindow();
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BG);
+        setContentView(root);
+        handleIntent(getIntent());
+        startCoreService();
+        Core.addListener(this);
+        refreshFromCore();
+        requestNotificationPermission();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        Core.addListener(this);
+        refreshFromCore();
+        if (conversation != null) Core.markRead(conversation);
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        visibleChat = null;
+        Core.removeListener(this);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        Core.removeListener(this);
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntent(intent);
+        refreshFromCore();
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent == null) return;
+        String chatId = intent.getStringExtra(EXTRA_CHAT_ID);
+        if (chatId != null && !chatId.isEmpty()) pendingChat = chatId;
+    }
+
+    private void startCoreService() {
+        Intent service = new Intent(this, CoreService.class);
+        if (Build.VERSION.SDK_INT >= 26) {
+            startForegroundService(service);
+        } else {
+            startService(service);
+        }
+    }
+
+    private void configureWindow() {
+        Window window = getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
+        }
+        View decor = window.getDecorView();
+        decor.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.getInsetsController().hide(
+                    android.view.WindowInsets.Type.statusBars()
+                            | android.view.WindowInsets.Type.navigationBars());
+            window.getInsetsController().setSystemBarsBehavior(
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+        }
+    }
+
+    @Override
+    public void onCoreEvent(JSONObject event) {
+        String type = event.optString("type");
+        if ("state".equals(type)) {
+            refreshFromCore();
+        } else if ("message".equals(type)) {
+            String chat = event.optString("chat");
+            chats = Core.chats();
+            if (conversation != null && conversation.equals(chat)) {
+                messages = Core.messages(conversation);
+                updateMessagesOnly();
+                Core.markRead(conversation);
+            } else {
+                updateChatsOnly();
+            }
+        } else if ("refresh".equals(type)) {
+            chats = Core.chats();
+            if (conversation != null) {
+                messages = Core.messages(conversation);
+                updateMessagesOnly();
+            } else {
+                updateChatsOnly();
+            }
+        } else if ("error".equals(type)) {
+            String message = event.optString("message");
+            if (!message.isEmpty()) Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void refreshFromCore() {
+        JSONObject snapshot = Core.snapshot();
+        state = snapshot.optString("state", "starting");
+        qr = snapshot.optString("qr", "");
+        chats = Core.chats();
+        if (conversation != null) messages = Core.messages(conversation);
+        render();
+    }
+
+    private void updateChatsOnly() {
+        if (conversation == null && chatAdapter != null) chatAdapter.setData(chats);
+    }
+
+    private void updateMessagesOnly() {
+        if (conversation != null && messageAdapter != null) {
+            messageAdapter.setData(messages);
+            scrollToLatest();
+        }
+    }
+
+    private void scrollToLatest() {
+        if (messagesList == null || messageAdapter == null) return;
+        messagesList.post(new Runnable() {
+            @Override public void run() {
+                if (messageAdapter.getCount() > 0) {
+                    messagesList.setSelection(messageAdapter.getCount() - 1);
+                }
+            }
+        });
+    }
+
+    private void render() {
+        if (conversation != null && ("unlinked".equals(state) || "logged_out".equals(state))) {
+            conversation = null;
+            visibleChat = null;
+        }
+        if (conversation != null) {
+            showConversation(conversation);
+        } else if ("unlinked".equals(state)) {
+            if (qr.isEmpty()) showLoading("Gerando código QR…");
+            else showPairing();
+        } else if ("logged_out".equals(state)) {
+            showLoading("Desconectado. Feche e abra o app para parear novamente.");
+        } else if (chats.length() == 0 && ("starting".equals(state) || "connecting".equals(state))) {
+            showLoading("Conectando ao WhatsApp…");
+        } else {
+            showChats();
+        }
+    }
+
+    private void setRoot(View view) {
+        root.removeAllViews();
+        root.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private LinearLayout column(int topDp, int bottomDp) {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int side = Ui.dp(this, 14);
+        layout.setPadding(side, Ui.dp(this, topDp), side, Ui.dp(this, bottomDp));
+        return layout;
+    }
+
+    private void showLoading(String text) {
+        visibleChat = null;
+        LinearLayout layout = column(16, 16);
+        layout.setGravity(Gravity.CENTER);
+        TextView brand = Ui.label(this, "ZapFaster", 19, Ui.TEXT, true);
+        brand.setGravity(Gravity.CENTER);
+        layout.addView(brand);
+        TextView status = Ui.label(this, text, 11.5f, Ui.TEXT_DIM, false);
+        status.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = Ui.dp(this, 9);
+        layout.addView(status, params);
+        setRoot(layout);
+    }
+
+    private void showPairing() {
+        visibleChat = null;
+        LinearLayout layout = column(10, 10);
+        layout.setGravity(Gravity.CENTER);
+
+        TextView brand = Ui.label(this, "ZapFaster", 17, Ui.TEXT, true);
+        brand.setGravity(Gravity.CENTER);
+        layout.addView(brand);
+
+        QrView view = new QrView(this);
+        view.setMatrix(qr);
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qrParams.gravity = Gravity.CENTER;
+        qrParams.topMargin = Ui.dp(this, 7);
+        layout.addView(view, qrParams);
+
+        TextView help = Ui.label(this,
+                "No WhatsApp do celular:\nConfigurações → Dispositivos conectados\n→ Conectar dispositivo",
+                10.5f, Ui.TEXT_DIM, false);
+        help.setGravity(Gravity.CENTER);
+        help.setLineSpacing(Ui.dp(this, 2), 1f);
+        LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        helpParams.topMargin = Ui.dp(this, 8);
+        layout.addView(help, helpParams);
+        setRoot(layout);
+    }
+
+    private void showChats() {
+        if (pendingChat != null) {
+            for (int i = 0; i < chats.length(); i++) {
+                JSONObject chat = chats.optJSONObject(i);
+                if (chat != null && pendingChat.equals(chat.optString("id"))) {
+                    conversation = pendingChat;
+                    pendingChat = null;
+                    showConversation(conversation);
+                    return;
+                }
+            }
+        }
+        visibleChat = null;
+        LinearLayout layout = column(12, 12);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(Ui.dp(this, 26));
+        TextView brand = Ui.label(this, "ZapFaster", 16, Ui.TEXT, true);
+        header.addView(brand, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View dot = new View(this);
+        int size = Ui.dp(this, 7);
+        dot.setBackground(Ui.rounded("connected".equals(state) ? Ui.GREEN : Ui.AMBER, 4, this));
+        header.addView(dot, new LinearLayout.LayoutParams(size, size));
+        layout.addView(header);
+
+        if (chats.length() == 0) {
+            TextView empty = Ui.label(this, "Nenhuma conversa ainda.\nAs mensagens aparecem aqui.",
+                    11.5f, Ui.TEXT_DIM, false);
+            empty.setGravity(Gravity.CENTER);
+            layout.addView(empty, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            setRoot(layout);
+            return;
+        }
+
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setDividerHeight(0);
+        list.setCacheColorHint(0);
+        list.setScrollingCacheEnabled(false);
+        list.setFadingEdgeLength(0);
+        chatAdapter = new ChatAdapter(this, chats);
+        list.setAdapter(chatAdapter);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            JSONObject chat = chats.optJSONObject(position);
+            if (chat == null) return;
+            conversation = chat.optString("id");
+            draft = "";
+            showConversation(conversation);
+        });
+        layout.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setRoot(layout);
+    }
+
+    private void showConversation(final String chatId) {
+        visibleChat = chatId;
+        Core.markRead(chatId);
+        messages = Core.messages(chatId);
+
+        String name = chatId;
+        for (int i = 0; i < chats.length(); i++) {
+            JSONObject chat = chats.optJSONObject(i);
+            if (chat != null && chatId.equals(chat.optString("id"))) {
+                name = chat.optString("name");
+                break;
+            }
+        }
+
+        LinearLayout layout = column(8, 8);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(Ui.dp(this, 34));
+
+        TextView back = Ui.label(this, "‹", 28, Ui.TEXT, false);
+        int backSize = Ui.dp(this, 36);
+        back.setLayoutParams(new LinearLayout.LayoutParams(backSize, backSize));
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> {
+            conversation = null;
+            visibleChat = null;
+            render();
+        });
+        header.addView(back);
+
+        TextView avatar = Ui.label(this, Ui.initial(name), 13, Ui.TEXT, true);
+        int avatarSize = Ui.dp(this, 26);
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(avatarSize, avatarSize));
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(Ui.rounded(Ui.colorFor(chatId), 13, this));
+        LinearLayout.LayoutParams avatarParams =
+                (LinearLayout.LayoutParams) avatar.getLayoutParams();
+        avatarParams.leftMargin = Ui.dp(this, 2);
+        header.addView(avatar, avatarParams);
+
+        TextView title = Ui.label(this, name, 13.5f, Ui.TEXT, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        layout.addView(header);
+
+        messagesList = new ListView(this);
+        messagesList.setDivider(null);
+        messagesList.setDividerHeight(0);
+        messagesList.setCacheColorHint(0);
+        messagesList.setStackFromBottom(true);
+        messagesList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
+        messageAdapter = new MessageAdapter(this, messages);
+        messagesList.setAdapter(messageAdapter);
+        layout.addView(messagesList, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout composer = new LinearLayout(this);
+        composer.setOrientation(LinearLayout.HORIZONTAL);
+        composer.setGravity(Gravity.CENTER_VERTICAL);
+        composer.setBackground(Ui.rounded(Ui.SURFACE, 22, this));
+        int composerHeight = Ui.dp(this, 44);
+        composer.setMinimumHeight(composerHeight);
+        composer.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+
+        compose = new EditText(this);
+        compose.setBackground(null);
+        compose.setTextColor(Ui.TEXT);
+        compose.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        compose.setHint("Mensagem");
+        compose.setHintTextColor(Ui.TEXT_MUTED);
+        compose.setSingleLine(true);
+        compose.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        compose.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 4), 0);
+        compose.setText(draft);
+        compose.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                draft = s.toString();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        compose.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND
+                    || actionId == EditorInfo.IME_ACTION_DONE) {
+                sendMessage();
+                return true;
+            }
+            return false;
+        });
+        composer.addView(compose, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView send = new ImageView(this);
+        send.setImageResource(R.drawable.ic_send);
+        int sendSize = Ui.dp(this, 36);
+        send.setBackground(Ui.rounded(Ui.GREEN, sendSize / 2f, this));
+        send.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(sendSize, sendSize);
+        sendParams.leftMargin = Ui.dp(this, 5);
+        send.setOnClickListener(v -> sendMessage());
+        composer.addView(send, sendParams);
+
+        layout.addView(composer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, composerHeight));
+        setRoot(layout);
+        scrollToLatest();
+    }
+
+    private void sendMessage() {
+        if (conversation == null || compose == null) return;
+        String text = compose.getText().toString().trim();
+        if (text.isEmpty()) return;
+        Core.sendText(conversation, text);
+        compose.setText("");
+        draft = "";
+        compose.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (conversation != null) {
+            conversation = null;
+            visibleChat = null;
+            render();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}

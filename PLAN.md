@@ -310,3 +310,44 @@ Técnicas:
    ficam para v0.1.1 ou entram já?
 4. Testar com número secundário (risco de ban do número principal)?
 5. Onde guardar o keystore de release (gero um e salvo no Drive/cofre)?
+
+---
+
+## 10. Ajustes confirmados pelo dono (21/12)
+
+- Fluxo obrigatório do MVP: **abrir app → QR → escanear → logado → mostra mensagens → notificações**.
+- O **teclado nativo do relógio já tem emoji**: não fazer picker de emoji nem teclado próprio;
+  o composer usa `EditText` com o IME do Wear OS.
+- **Sem figurinhas** (e sem Lottie/GIF): figurinha recebida vira placeholder `[Figurinha]`.
+- Tem que rodar em **qualquer batata**, inclusive versões antigas: `minSdk 23`
+  (Android 6 / Wear OS 2+), **Views nativas em Java** (sem Compose, sem AndroidX,
+  sem Kotlin stdlib), APIs novas protegidas por `Build.VERSION.SDK_INT`
+  (canal de notificação só 26+, `remoteMessaging` só 34+). ABIs **arm64-v8a +
+  armeabi-v7a**.
+- **Não pode travar e tem que ser bonito/aconchegante**: tema AMOLED escuro com
+  verde WhatsApp, tipografia Roboto do sistema, alvos de toque grandes, estados
+  vazios, ripple nos botões, fundo preto puro, lista com ViewHolder, cache JSON
+  limitado (50 conversas / 120 mensagens por conversa), Tokio single-thread.
+
+### Escopo do MVP (implementado na branch `wear-os`)
+
+- `crates/zapfaster-core`: Rust/cdylib, `whatsapp-rust` sem `voip`, SQLCipher não
+  necessário (store SQLite bundled), archivo em `archive.json`, JNI para Java.
+- Pareamento por QR gerado no Rust (`qrcode`, matriz passada ao `QrView` Java),
+  sessão persistida no SQLite do `whatsapp-rust`, reconexão automática.
+- Histórico via `HistorySync` (streaming, uma conversa por vez) com nomes de
+  `pushnames`; mensagens ao vivo via `on_message`.
+- Envio de texto, marcação de read local, notificações com resposta inline
+  (`RemoteInput`), serviço em foreground para sobreviver com a tela apagada.
+- Build **sem Gradle**: `aapt2` + `javac` + `d8` + `apksigner`, via
+  `scripts/build-apk.sh`; CI em `.github/workflows/wear.yml` gera o APK assinado.
+- Mídia/áudio (download, player, gravador) ficam para v0.2: no MVP aparecem
+  placeholders (`📷 Foto`, `🎤 Áudio`, `🏷️ Figurinha`).
+
+### Fluxo de teste sem emulador e sem mexer na resolução do celular
+
+- No celular rooteado (SM-S938B, Snapdragon 8 Elite): adb TCP em `127.0.0.1:5555`
+  + `scrcpy --new-display=438x438/300` headless cria um **display virtual** do
+  tamanho do relógio; `am start --display <id>` + `screencap -d <id>` geram PNGs.
+- No relógio: `adb -s 192.168.100.139:<porta> install -r` e `screencap` direto.
+
