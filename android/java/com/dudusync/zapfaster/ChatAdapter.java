@@ -52,7 +52,7 @@ final class ChatAdapter extends BaseAdapter {
             int pad = Ui.dp(context, 9);
             row.setPadding(pad, Ui.dp(context, 5), pad, Ui.dp(context, 5));
             row.setMinimumHeight(Ui.dp(context, 52));
-            row.setBackground(Ui.ripple(Ui.SURFACE, 0, context));
+            row.setBackground(Ui.ripple(0x00000000, 0, context));
 
             holder = new Holder();
             holder.avatar = new TextView(context);

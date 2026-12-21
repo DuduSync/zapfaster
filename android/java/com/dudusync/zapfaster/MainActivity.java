@@ -228,17 +228,17 @@ public final class MainActivity extends Activity implements Core.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private LinearLayout column(int topDp, int bottomDp) {
+    private LinearLayout column(int topDp, int bottomDp, int sideDp) {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int side = Ui.dp(this, 14);
+        int side = Ui.dp(this, sideDp);
         layout.setPadding(side, Ui.dp(this, topDp), side, Ui.dp(this, bottomDp));
         return layout;
     }
 
     private void showLoading(String text) {
         visibleChat = null;
-        LinearLayout layout = column(16, 16);
+        LinearLayout layout = column(40, 36, 32);
         layout.setGravity(Gravity.CENTER);
         TextView brand = Ui.label(this, "ZapFaster", 19, Ui.TEXT, true);
         brand.setGravity(Gravity.CENTER);
@@ -254,7 +254,7 @@ public final class MainActivity extends Activity implements Core.Listener {
 
     private void showPairing() {
         visibleChat = null;
-        LinearLayout layout = column(10, 10);
+        LinearLayout layout = column(40, 36, 32);
         layout.setGravity(Gravity.CENTER);
 
         TextView brand = Ui.label(this, "ZapFaster", 17, Ui.TEXT, true);
@@ -294,12 +294,14 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
         visibleChat = null;
-        LinearLayout layout = column(12, 12);
+        LinearLayout layout = column(40, 36, 32);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 26));
+        header.setBackground(Ui.rounded(Ui.SURFACE, 14, this));
+        header.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
         TextView brand = Ui.label(this, "ZapFaster", 16, Ui.TEXT, true);
         header.addView(brand, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -320,8 +322,8 @@ public final class MainActivity extends Activity implements Core.Listener {
         }
 
         ListView list = new ListView(this);
-        list.setDivider(null);
-        list.setDividerHeight(0);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF1C2A24));
+        list.setDividerHeight(Ui.dp(this, 1));
         list.setCacheColorHint(0);
         list.setScrollingCacheEnabled(false);
         list.setFadingEdgeLength(0);
@@ -357,16 +359,17 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
 
-        LinearLayout layout = column(8, 8);
+        LinearLayout layout = column(40, 30, 32);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 34));
 
-        TextView back = Ui.label(this, "‹", 28, Ui.TEXT, false);
-        int backSize = Ui.dp(this, 36);
+        TextView back = Ui.label(this, "‹", 30, Ui.TEXT, false);
+        int backSize = Ui.dp(this, 38);
         back.setLayoutParams(new LinearLayout.LayoutParams(backSize, backSize));
         back.setGravity(Gravity.CENTER);
+        back.setBackground(Ui.rounded(Ui.SURFACE_2, 19, this));
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -393,6 +396,13 @@ public final class MainActivity extends Activity implements Core.Listener {
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         layout.addView(header);
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFF1C2A24);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        dividerParams.topMargin = Ui.dp(this, 5);
+        dividerParams.bottomMargin = Ui.dp(this, 3);
+        layout.addView(divider, dividerParams);
 
         messagesList = new ListView(this);
         messagesList.setDivider(null);
@@ -459,8 +469,10 @@ public final class MainActivity extends Activity implements Core.Listener {
         });
         composer.addView(send, sendParams);
 
-        layout.addView(composer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, composerHeight));
+        LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(
+                Ui.dp(this, 138), composerHeight);
+        composerParams.gravity = Gravity.CENTER_HORIZONTAL;
+        layout.addView(composer, composerParams);
         setRoot(layout);
         scrollToLatest();
     }
