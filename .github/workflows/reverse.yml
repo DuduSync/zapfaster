@@ -2,6 +2,9 @@ name: reverse-whatsapp-wear
 
 on:
   workflow_dispatch:
+  push:
+    branches: [wear-os]
+    paths: ['.github/workflows/reverse.yml']
 
 jobs:
   decompile:
@@ -43,3 +46,4 @@ jobs:
           name: whatsapp-decompiled
           path: out/whatsapp-classes.tgz
           if-no-files-found: error
+# touch
