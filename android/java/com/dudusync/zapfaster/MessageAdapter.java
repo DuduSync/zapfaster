@@ -141,8 +141,18 @@ final class MessageAdapter extends BaseAdapter {
         bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 13, context));
         holder.text.setText(message.optString("text"));
         String meta = Ui.time(message.optLong("ts"));
-        if (message.optBoolean("pending")) meta += " · …";
-        holder.meta.setText(meta);
+        if (message.optBoolean("fromMe")) {
+            int status = message.optInt("status", 0);
+            String ticks = status == 0 ? "⏱" : status == 1 ? "✓" : status == 2 ? "✓✓" : status == 3 ? "✓✓" : "⏱";
+            android.text.SpannableString spanned = new android.text.SpannableString(meta + "  " + ticks);
+            if (status == 3) {
+                spanned.setSpan(new android.text.style.ForegroundColorSpan(0xFF53BDEB),
+                        meta.length() + 2, spanned.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            holder.meta.setText(spanned);
+        } else {
+            holder.meta.setText(meta);
+        }
         return row;
     }
 }

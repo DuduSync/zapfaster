@@ -16,6 +16,7 @@ use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::wacore::history_sync::{HistorySyncStream, MAX_DECOMPRESSED};
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 
@@ -104,6 +105,8 @@ struct StoredMsg {
     ts: u64,
     #[serde(default)]
     pending: bool,
+    #[serde(default)]
+    status: u8,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -134,6 +137,7 @@ struct MsgView<'a> {
     text: &'a str,
     ts: u64,
     pending: bool,
+    status: u8,
 }
 
 fn load_archive(dir: &Path) -> ArchiveData {
@@ -335,6 +339,7 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
             text: extract_text(body),
             ts,
             pending: false,
+            status: 0,
         });
     }
     messages.sort_by_key(|m| m.ts);
@@ -514,6 +519,7 @@ impl Core {
                 text: &m.text,
                 ts: m.ts,
                 pending: m.pending,
+                status: m.status,
             })
             .collect();
         serde_json::to_string(&views).unwrap_or_else(|_| "[]".to_string())
@@ -671,6 +677,7 @@ impl Core {
                     text: text.clone(),
                     ts,
                     pending: false,
+                    status: 0,
                 });
                 messages.sort_by_key(|m| m.ts);
                 if messages.len() > MAX_MESSAGES_PER_CHAT {
@@ -756,6 +763,7 @@ impl Core {
                 text: text.to_string(),
                 ts,
                 pending: true,
+                status: 0,
             });
             if messages.len() > MAX_MESSAGES_PER_CHAT {
                 let cut = messages.len() - MAX_MESSAGES_PER_CHAT;
@@ -769,19 +777,35 @@ impl Core {
         let chat = chat_id.to_string();
         let body = text.to_string();
         handle.spawn(async move {
-            if let Err(error) = client.send_text(jid, body).await {
-                log::warn!("send failed: {error}");
-                if let Ok(mut archive) = this.archive.lock() {
-                    if let Some(messages) = archive.messages.get_mut(&chat) {
-                        messages.retain(|m| m.id != local_id);
+            match client.send_text(jid, body).await {
+                Ok(sent) => {
+                    let real_id = sent.message_id.as_str().to_string();
+                    if let Ok(mut archive) = this.archive.lock() {
+                        if let Some(messages) = archive.messages.get_mut(&chat) {
+                            if let Some(message) = messages.iter_mut().find(|m| m.id == local_id) {
+                                message.id = real_id;
+                                message.pending = false;
+                                message.status = 1;
+                            }
+                        }
                     }
+                    this.save_archive();
+                    this.emit(serde_json::json!({ "type": "refresh" }));
                 }
-                this.save_archive();
-                this.emit(serde_json::json!({
-                    "type": "error",
-                    "message": format!("Falha ao enviar: {error}"),
-                }));
-                this.emit(serde_json::json!({ "type": "refresh" }));
+                Err(error) => {
+                    log::warn!("send failed: {error}");
+                    if let Ok(mut archive) = this.archive.lock() {
+                        if let Some(messages) = archive.messages.get_mut(&chat) {
+                            messages.retain(|m| m.id != local_id);
+                        }
+                    }
+                    this.save_archive();
+                    this.emit(serde_json::json!({
+                        "type": "error",
+                        "message": format!("Falha ao enviar: {error}"),
+                    }));
+                    this.emit(serde_json::json!({ "type": "refresh" }));
+                }
             }
         });
     }
@@ -800,6 +824,60 @@ impl Core {
                 let parsed = tokio::task::spawn_blocking(move || parse_history(&bytes, max)).await;
                 if let Ok(parsed) = parsed {
                     core.apply_history(parsed);
+                }
+            }
+            Event::ServerAck(ack) => {
+                let is_message = ack
+                    .class
+                    .as_deref()
+                    .map(|c| c == "message")
+                    .unwrap_or(false);
+                if is_message && ack.error.is_none() {
+                    let mut changed = false;
+                    if let Ok(mut archive) = self.archive.lock() {
+                        for messages in archive.messages.values_mut() {
+                            for message in messages.iter_mut() {
+                                if message.id == ack.id && message.status < 1 {
+                                    message.pending = false;
+                                    message.status = 1;
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                    if changed {
+                        self.save_archive();
+                        self.emit(serde_json::json!({ "type": "refresh" }));
+                    }
+                }
+            }
+            Event::Receipt(receipt) => {
+                let status = match receipt.r#type {
+                    ReceiptType::Delivered | ReceiptType::Sent => Some(2),
+                    ReceiptType::Read | ReceiptType::Played => Some(3),
+                    _ => None,
+                };
+                if let Some(status) = status {
+                    let mut changed = false;
+                    if let Ok(mut archive) = self.archive.lock() {
+                        for messages in archive.messages.values_mut() {
+                            for message in messages.iter_mut() {
+                                if receipt
+                                    .message_ids
+                                    .iter()
+                                    .any(|id| id.as_str() == message.id)
+                                    && message.status < status
+                                {
+                                    message.status = status;
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                    if changed {
+                        self.save_archive();
+                        self.emit(serde_json::json!({ "type": "refresh" }));
+                    }
                 }
             }
             Event::Disconnected(_) => {

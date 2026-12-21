@@ -294,7 +294,7 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
         visibleChat = null;
-        LinearLayout layout = column(40, 36, 32);
+        LinearLayout layout = column(34, 26, 18);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -309,7 +309,10 @@ public final class MainActivity extends Activity implements Core.Listener {
         int size = Ui.dp(this, 7);
         dot.setBackground(Ui.rounded("connected".equals(state) ? Ui.GREEN : Ui.AMBER, 4, this));
         header.addView(dot, new LinearLayout.LayoutParams(size, size));
-        layout.addView(header);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                Ui.dp(this, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.gravity = Gravity.CENTER_HORIZONTAL;
+        layout.addView(header, headerParams);
 
         if (chats.length() == 0) {
             TextView empty = Ui.label(this, "Nenhuma conversa ainda.\nAs mensagens aparecem aqui.",
@@ -359,7 +362,7 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
 
-        LinearLayout layout = column(40, 30, 32);
+        LinearLayout layout = column(34, 28, 12);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -395,7 +398,10 @@ public final class MainActivity extends Activity implements Core.Listener {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        layout.addView(header);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                Ui.dp(this, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.gravity = Gravity.CENTER_HORIZONTAL;
+        layout.addView(header, headerParams);
         View divider = new View(this);
         divider.setBackgroundColor(0xFF1C2A24);
         LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
