@@ -1,0 +1,10 @@
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/Core.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/Ui.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/QrView.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/ChatAdapter.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/MessageAdapter.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/ReplyReceiver.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/CoreService.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/BootReceiver.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/android/java/com/dudusync/zapfaster/MainActivity.java
+/data/data/com.termux/files/home/tmp/opencode/repos/zapfaster/.build-apk/gen/com/dudusync/zapfaster/R.java

@@ -270,7 +270,7 @@ public final class MainActivity extends Activity implements Core.Listener {
         layout.addView(view, qrParams);
 
         TextView help = Ui.label(this,
-                "No WhatsApp do celular:\nConfigurações → Dispositivos conectados\n→ Conectar dispositivo",
+                "Escaneie com o WhatsApp\n→ Dispositivos conectados",
                 10.5f, Ui.TEXT_DIM, false);
         help.setGravity(Gravity.CENTER);
         help.setLineSpacing(Ui.dp(this, 2), 1f);

@@ -54,7 +54,7 @@ public class QrView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        int side = Ui.dp(getContext(), 146);
+        int side = Ui.dp(getContext(), 130);
         setMeasuredDimension(side, side);
     }
 
