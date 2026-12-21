@@ -68,7 +68,7 @@ final class ChatAdapter extends BaseAdapter {
             center.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             centerLp.leftMargin = Ui.dp(context, 9);
-            center.addView(center, centerLp);
+            row.addView(center, centerLp);
 
             LinearLayout top = new LinearLayout(context);
             top.setOrientation(LinearLayout.HORIZONTAL);
