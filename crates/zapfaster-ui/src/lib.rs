@@ -520,6 +520,7 @@ fn run(event_loop: EventLoop<Event>) {
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: AndroidApp) {
+    std::env::set_var("WGPU_BACKEND", "gl");
     use winit::platform::android::EventLoopBuilderExtAndroid;
     let event_loop = EventLoop::with_user_event()
         .with_android_app(app)
