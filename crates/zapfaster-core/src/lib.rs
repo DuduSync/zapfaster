@@ -1178,6 +1178,11 @@ impl Core {
             }
             Event::LoggedOut(_) => {
                 log::info!("logged out");
+                self.on_logged_out();
+            }
+            Event::ConnectFailure(failure) if failure.reason.is_logged_out() => {
+                log::info!("connect failure logged out: {:?}", failure.reason);
+                self.on_logged_out();
             }
             _ => {}
         }
@@ -1244,6 +1249,7 @@ impl Core {
                     EventKind::Receipt,
                     EventKind::Disconnected,
                     EventKind::LoggedOut,
+                    EventKind::ConnectFailure,
                 ],
                 move |event, _client| {
                     let core = Arc::clone(&c_ev);
