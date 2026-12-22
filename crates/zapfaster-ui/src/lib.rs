@@ -8,7 +8,7 @@ mod icons;
 
 use std::time::Duration;
 
-use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use egui_wgpu::{winit::Painter, RendererOptions};
 use egui_winit::{winit, State};
 use serde_json::Value;
@@ -81,9 +81,9 @@ impl AppState {
 }
 
 fn fill_round(p: &egui::Painter, rect: Rect, radius: f32, color: Color32) {
-    p.add(Shape::rect(egui::RectShape {
+    p.add(Shape::Rect(egui::epaint::RectShape {
         rect,
-        rounding: Rounding::same(radius),
+        rounding: CornerRadius::same(radius as u8),
         fill: color,
         stroke: Stroke::NONE,
     }));
@@ -103,7 +103,7 @@ fn draw_icon(p: &egui::Painter, polys: &[icons::Poly], rect: Rect, color: Color3
                 points,
                 closed: poly.closed,
                 fill: color,
-                stroke: Stroke::NONE,
+                stroke: Stroke::NONE.into(),
             }));
         }
     }
@@ -146,9 +146,9 @@ fn draw_pairing(ui: &mut egui::Ui, state: &mut AppState) {
                 if ch == '1' {
                     let l = card.left() + quiet + x as f32 * module;
                     let t = card.top() + quiet + y as f32 * module;
-                    p.add(Shape::rect(egui::RectShape {
+                    p.add(Shape::Rect(egui::epaint::RectShape {
                         rect: Rect::from_min_size(Pos2::new(l, t), Vec2::splat(module + 0.4)),
-                        rounding: Rounding::none(),
+                        rounding: CornerRadius::ZERO,
                         fill: BLACK,
                         stroke: Stroke::NONE,
                     }));
@@ -433,9 +433,10 @@ fn run(event_loop: EventLoop<Event>) {
             event_loop.set_control_flow(ControlFlow::Wait);
             match (&mut window, event) {
                 (None, Resumed) => {
-                    let w = winit::window::WindowBuilder::new()
-                        .build(event_loop)
-                        .unwrap();
+                    let attrs = winit::window::Window::default_attributes()
+                        .with_title("ZapFaster")
+                        .with_decorations(false);
+                    let w = event_loop.create_window(attrs).unwrap();
                     let state =
                         State::new(ctx.clone(), egui::ViewportId::ROOT, &w, None, None, None);
                     pollster::block_on(painter.set_window(egui::ViewportId::ROOT, Some(w.clone())))
