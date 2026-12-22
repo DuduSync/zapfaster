@@ -1355,12 +1355,16 @@ fn start_core(jvm: jni::JavaVM, callback: GlobalRef, files_dir: PathBuf) -> Resu
                 *slot = Some(runtime.handle().clone());
             }
             runtime.block_on(async {
+                let mut resets = 0u32;
                 loop {
                     let core = Arc::clone(&thread_core);
                     core.logged_out.store(false, Ordering::SeqCst);
                     Arc::clone(&core).run_bot().await;
-                    if core.logged_out.swap(false, Ordering::SeqCst) {
-                        log::info!("logged out by phone; resetting session for new pairing");
+                    if resets < 5 {
+                        resets += 1;
+                        log::info!(
+                            "bot stopped; clearing session for fresh pairing (reset {resets})"
+                        );
                         let db = core.files_dir.join("zapfaster.db");
                         for suffix in ["", "-wal", "-shm"] {
                             let _ = std::fs::remove_file(format!("{}{}", db.display(), suffix));
