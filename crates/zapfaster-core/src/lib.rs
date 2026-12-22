@@ -1259,8 +1259,16 @@ impl Core {
 
         match builder.build().await {
             Ok(bot) => {
-                bot.run().await;
-                log::info!("bot run finished");
+                let reason = bot.run().await;
+                log::info!("bot run finished: {reason:?}");
+                let dbg = format!("{reason:?}");
+                if dbg.contains("LoggedOut")
+                    || dbg.contains("AccountLocked")
+                    || dbg.contains("UnknownLogout")
+                    || dbg.contains("401")
+                {
+                    self.on_logged_out();
+                }
             }
             Err(error) => {
                 log::error!("bot build failed: {error}");
