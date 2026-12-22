@@ -81,12 +81,11 @@ impl AppState {
 }
 
 fn fill_round(p: &egui::Painter, rect: Rect, radius: f32, color: Color32) {
-    p.add(Shape::Rect(egui::epaint::RectShape {
+    p.add(Shape::rect_filled(
         rect,
-        rounding: CornerRadius::same(radius as u8),
-        fill: color,
-        stroke: Stroke::NONE,
-    }));
+        CornerRadius::same(radius as u8),
+        color,
+    ));
 }
 
 fn draw_icon(p: &egui::Painter, polys: &[icons::Poly], rect: Rect, color: Color32) {
@@ -146,12 +145,11 @@ fn draw_pairing(ui: &mut egui::Ui, state: &mut AppState) {
                 if ch == '1' {
                     let l = card.left() + quiet + x as f32 * module;
                     let t = card.top() + quiet + y as f32 * module;
-                    p.add(Shape::Rect(egui::epaint::RectShape {
-                        rect: Rect::from_min_size(Pos2::new(l, t), Vec2::splat(module + 0.4)),
-                        rounding: CornerRadius::ZERO,
-                        fill: BLACK,
-                        stroke: Stroke::NONE,
-                    }));
+                    p.add(Shape::rect_filled(
+                        Rect::from_min_size(Pos2::new(l, t), Vec2::splat(module + 0.4)),
+                        CornerRadius::ZERO,
+                        BLACK,
+                    ));
                 }
             }
         }
@@ -436,15 +434,12 @@ fn run(event_loop: EventLoop<Event>) {
                     let attrs = winit::window::Window::default_attributes()
                         .with_title("ZapFaster")
                         .with_decorations(false);
-                    let w = event_loop.create_window(attrs).unwrap();
+                    let w = std::sync::Arc::new(event_loop.create_window(attrs).unwrap());
                     let state =
                         State::new(ctx.clone(), egui::ViewportId::ROOT, &w, None, None, None);
                     pollster::block_on(painter.set_window(egui::ViewportId::ROOT, Some(w.clone())))
                         .ok();
-                    window = Some(Window {
-                        window: std::sync::Arc::new(w),
-                        state,
-                    });
+                    window = Some(Window { window: w, state });
                 }
                 (Some(ref w), Resumed) => {
                     pollster::block_on(
