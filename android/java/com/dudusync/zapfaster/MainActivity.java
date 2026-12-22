@@ -439,10 +439,12 @@ public final class MainActivity extends Activity implements Core.Listener {
         list.setCacheColorHint(0);
         list.setScrollingCacheEnabled(false);
         list.setVerticalScrollBarEnabled(false);
+        list.setPadding(0, 0, 0, Ui.dp(this, 16));
+        list.setClipToPadding(false);
         list.setFadingEdgeLength(0);
         chatAdapter = new ChatAdapter(this, chats);
         list.setAdapter(chatAdapter);
-        for (int i = 0; i < Math.min(12, chats.length()); i++) {
+        for (int i = 0; i < Math.min(30, chats.length()); i++) {
             JSONObject chat = chats.optJSONObject(i);
             if (chat == null) continue;
             String id = chat.optString("id");
@@ -481,7 +483,7 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
 
-        LinearLayout layout = column(4, 8, 8);
+        LinearLayout layout = column(4, 10, 8);
         TextView clock = Ui.label(this,
                 new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()),
                 20, Ui.TEXT, true);
@@ -531,8 +533,10 @@ public final class MainActivity extends Activity implements Core.Listener {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        layout.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                Ui.dp(this, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.gravity = Gravity.CENTER_HORIZONTAL;
+        layout.addView(header, headerParams);
 
         messagesList = new ListView(this);
         messagesList.setDivider(null);
@@ -540,6 +544,9 @@ public final class MainActivity extends Activity implements Core.Listener {
         messagesList.setCacheColorHint(0);
         messagesList.setStackFromBottom(true);
         messagesList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
+        messagesList.setVerticalScrollBarEnabled(false);
+        messagesList.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
+        messagesList.setClipToPadding(false);
         messageAdapter = new MessageAdapter(this, messages);
         messagesList.setAdapter(messageAdapter);
         layout.addView(messagesList, new LinearLayout.LayoutParams(
@@ -559,7 +566,7 @@ public final class MainActivity extends Activity implements Core.Listener {
         controls.addView(mic, new LinearLayout.LayoutParams(btn, btn));
 
         ImageView keyboard = new ImageView(this);
-        keyboard.setImageResource(R.drawable.ic_send);
+        keyboard.setImageResource(R.drawable.ic_keyboard);
         keyboard.setBackground(Ui.rounded(Ui.ACCENT, btn / 2f, this));
         keyboard.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
         LinearLayout.LayoutParams kbParams = new LinearLayout.LayoutParams(btn, btn);
@@ -577,7 +584,7 @@ public final class MainActivity extends Activity implements Core.Listener {
     private void showComposeOverlay() {
         if (conversation == null) return;
         final FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Ui.BG);
+        overlay.setBackgroundColor(0xCC000000);
         final EditText input = new EditText(this);
         input.setHint("Mensagem");
         input.setTextColor(Ui.TEXT);
@@ -585,33 +592,32 @@ public final class MainActivity extends Activity implements Core.Listener {
         input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
         input.setSingleLine(true);
         input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input.setBackground(Ui.rounded(Ui.SURFACE, 20, this));
         input.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
         FrameLayout.LayoutParams inputParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48));
-        inputParams.topMargin = Ui.dp(this, 70);
+                Ui.dp(this, 190), Ui.dp(this, 44));
+        inputParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
+        inputParams.bottomMargin = Ui.dp(this, 16);
         overlay.addView(input, inputParams);
-
-        ImageView send = new ImageView(this);
-        send.setImageResource(R.drawable.ic_send);
-        int btn = Ui.dp(this, 44);
-        send.setBackground(Ui.rounded(Ui.ACCENT, btn / 2f, this));
-        send.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
-        FrameLayout.LayoutParams sendParams = new FrameLayout.LayoutParams(btn, btn);
-        sendParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
-        sendParams.bottomMargin = Ui.dp(this, 18);
-        send.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String text = input.getText().toString().trim();
-                if (!text.isEmpty() && conversation != null) Core.sendText(conversation, text);
-                root.removeView(overlay);
-                composeOverlay = null;
+        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
+                    String text = input.getText().toString().trim();
+                    if (!text.isEmpty()) Core.sendText(conversation, text);
+                    root.removeView(overlay);
+                    composeOverlay = null;
+                    return true;
+                }
+                return false;
             }
         });
-        overlay.addView(send, sendParams);
         composeOverlay = overlay;
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         input.requestFocus();
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_FORCED);
     }
 
     private void sendMessage() {

@@ -121,25 +121,26 @@ final class Ui {
 
     public static final class Avatars {
         private static final java.util.Map<String, Bitmap> CACHE = new java.util.HashMap<>();
-        private static final java.util.Set<String> REQUESTED = new java.util.HashSet<>();
+        private static final java.util.Map<String, Long> LAST_TRY = new java.util.HashMap<>();
 
         public static Bitmap get(String chatId) {
             synchronized (CACHE) { return CACHE.get(chatId); }
         }
 
         public static boolean requested(String chatId) {
-            synchronized (REQUESTED) { return REQUESTED.contains(chatId); }
+            synchronized (LAST_TRY) {
+                Long last = LAST_TRY.get(chatId);
+                return last != null && System.currentTimeMillis() - last < 300_000L;
+            }
         }
 
         public static void markRequested(String chatId) {
-            synchronized (REQUESTED) { REQUESTED.add(chatId); }
+            synchronized (LAST_TRY) { LAST_TRY.put(chatId, System.currentTimeMillis()); }
         }
 
         public static void fetch(final Context context, final String chatId, final String url,
                                  final Runnable done) {
-            synchronized (REQUESTED) {
-                if (!REQUESTED.add(chatId)) return;
-            }
+            synchronized (LAST_TRY) { LAST_TRY.remove(chatId); }
             new Thread(new Runnable() {
                 @Override public void run() {
                     try {

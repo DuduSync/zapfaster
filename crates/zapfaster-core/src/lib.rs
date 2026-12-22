@@ -27,26 +27,28 @@ use whatsapp_rust::waproto::protobuf::Message as ProtobufMessage;
 use whatsapp_rust::{HistorySyncAdmission, HistorySyncDecision, HistorySyncMetadata};
 use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType};
 
-const MAX_CHATS: usize = 40;
-const MAX_MESSAGES_PER_CHAT: usize = 80;
+const MAX_CHATS: usize = 60;
+const MAX_MESSAGES_PER_CHAT: usize = 200;
 const MAX_TEXT_CHARS: usize = 1000;
 const MAX_QR_CHARS: usize = 600;
 
 /// Keeps history sync cheap: accept the initial bootstrap and one recent
 /// chunk, reject the rest (they cost CPU, RAM and radio on a watch).
 struct HistoryDiet {
-    recent_seen: AtomicBool,
+    recent_chunks: std::sync::atomic::AtomicU32,
 }
+
+const MAX_RECENT_CHUNKS: u32 = 12;
 
 impl HistorySyncAdmission for HistoryDiet {
     fn decide(&self, metadata: &HistorySyncMetadata<'_>) -> HistorySyncDecision {
         match metadata.sync_type {
             Some(0) | Some(2) => HistorySyncDecision::Accept,
-            Some(3) => {
-                if self.recent_seen.swap(true, Ordering::Relaxed) {
-                    HistorySyncDecision::RejectAndAcknowledge
-                } else {
+            Some(3) | Some(9) => {
+                if self.recent_chunks.fetch_add(1, Ordering::Relaxed) < MAX_RECENT_CHUNKS {
                     HistorySyncDecision::Accept
+                } else {
+                    HistorySyncDecision::RejectAndAcknowledge
                 }
             }
             _ => HistorySyncDecision::RejectAndAcknowledge,
@@ -990,14 +992,30 @@ impl Core {
             {
                 Ok(lookup) => {
                     if let Some(picture) = lookup.found() {
+                        log::info!("avatar found for {chat}");
                         this.emit(serde_json::json!({
                             "type": "avatar",
                             "chat": chat,
                             "url": picture.url,
                         }));
+                    } else {
+                        log::info!("avatar not found/unauthorized for {chat}: {lookup:?}");
+                        let fallback = client
+                            .pictures()
+                            .lookup(ProfilePictureRequest::new(target, ProfilePictureType::Full))
+                            .await;
+                        if let Ok(full) = fallback {
+                            if let Some(picture) = full.found() {
+                                this.emit(serde_json::json!({
+                                    "type": "avatar",
+                                    "chat": chat,
+                                    "url": picture.url,
+                                }));
+                            }
+                        }
                     }
                 }
-                Err(error) => log::warn!("avatar lookup failed: {error}"),
+                Err(error) => log::warn!("avatar lookup failed for {chat}: {error}"),
             }
         });
     }
@@ -1193,7 +1211,7 @@ impl Core {
             .with_backend(store)
             .with_presence_policy(PresencePolicy::Manual)
             .with_history_sync_admission(HistoryDiet {
-                recent_seen: AtomicBool::new(false),
+                recent_chunks: std::sync::atomic::AtomicU32::new(0),
             })
             .with_device_props(
                 DevicePropsOverride::new()
