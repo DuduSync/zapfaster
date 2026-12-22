@@ -598,7 +598,7 @@ public final class MainActivity extends Activity implements Core.Listener {
         ImageView send = new ImageView(this);
         send.setImageResource(R.drawable.ic_send);
         int sendSize = Ui.dp(this, 36);
-        send.setBackground(Ui.rounded(Ui.GREEN, sendSize / 2f, this));
+        send.setBackground(Ui.rounded(Ui.ACCENT, sendSize / 2f, this));
         send.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(sendSize, sendSize);
         sendParams.leftMargin = Ui.dp(this, 5);

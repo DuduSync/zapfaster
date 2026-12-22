@@ -140,7 +140,7 @@ final class MessageAdapter extends BaseAdapter {
         boolean out = item.type == OUTGOING;
         row.setGravity(out ? Gravity.END : Gravity.START);
         LinearLayout bubble = (LinearLayout) row.getChildAt(0);
-        bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 13, context));
+        bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 8, context));
         holder.text.setText(message.optString("text"));
         final String msgId = message.optString("id");
         String text = message.optString("text");
@@ -160,7 +160,7 @@ final class MessageAdapter extends BaseAdapter {
             String ticks = status == 0 ? "⏱" : status == 1 ? "✓" : status == 2 ? "✓✓" : status == 3 ? "✓✓" : "⏱";
             android.text.SpannableString spanned = new android.text.SpannableString(meta + "  " + ticks);
             if (status == 3) {
-                spanned.setSpan(new android.text.style.ForegroundColorSpan(0xFF53BDEB),
+                spanned.setSpan(new android.text.style.ForegroundColorSpan(Ui.BLUE),
                         meta.length() + 2, spanned.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             holder.meta.setText(spanned);

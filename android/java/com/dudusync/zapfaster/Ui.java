@@ -24,15 +24,17 @@ import java.util.Locale;
 final class Ui {
     private Ui() {}
 
-    static final int BG = 0xFF080D0B;
-    static final int SURFACE = 0xFF141D19;
-    static final int SURFACE_2 = 0xFF1B2621;
-    static final int TEXT = 0xFFEAF3EE;
-    static final int TEXT_DIM = 0xFF9BB0A6;
-    static final int TEXT_MUTED = 0xFF779187;
-    static final int GREEN = 0xFF25D366;
-    static final int BUBBLE_IN = 0xFF1B2621;
-    static final int BUBBLE_OUT = 0xFF0E5C4A;
+    static final int BG = 0xFF0A1014;
+    static final int SURFACE = 0xFF111B21;
+    static final int SURFACE_2 = 0xFF202C33;
+    static final int TEXT = 0xFFECE5DD;
+    static final int TEXT_DIM = 0xFFD1D7DB;
+    static final int TEXT_MUTED = 0xFF8696A0;
+    static final int GREEN = 0xFF00A884;
+    static final int ACCENT = 0xFF25D366;
+    static final int BUBBLE_IN = 0xFF202C33;
+    static final int BUBBLE_OUT = 0xFF0A3C31;
+    static final int BLUE = 0xFF53BDEB;
     static final int AMBER = 0xFFFFB74D;
     private static final int[] AVATAR = {
         0xFF2E7D6B, 0xFF3959A8, 0xFF8E4A7B, 0xFF6B6F3A,
