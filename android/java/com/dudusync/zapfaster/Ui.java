@@ -33,7 +33,7 @@ final class Ui {
     static final int GREEN = 0xFF00A884;
     static final int ACCENT = 0xFF25D366;
     static final int BUBBLE_IN = 0xFF202C33;
-    static final int BUBBLE_OUT = 0xFF0A3C31;
+    static final int BUBBLE_OUT = 0xFF144D37;
     static final int BLUE = 0xFF53BDEB;
     static final int AMBER = 0xFFFFB74D;
     private static final int[] AVATAR = {
