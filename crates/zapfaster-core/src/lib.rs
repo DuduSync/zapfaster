@@ -457,6 +457,7 @@ struct Core {
     qr: Mutex<Option<String>>,
     client: Mutex<Option<Arc<Client>>>,
     runtime: Mutex<Option<tokio::runtime::Handle>>,
+    logged_out: AtomicBool,
 }
 
 impl Core {
@@ -664,6 +665,7 @@ impl Core {
         if let Ok(mut qr) = self.qr.lock() {
             *qr = None;
         }
+        self.logged_out.store(true, Ordering::SeqCst);
         self.set_state("logged_out");
         self.emit_state();
     }
@@ -1313,6 +1315,7 @@ fn start_core(jvm: jni::JavaVM, callback: GlobalRef, files_dir: PathBuf) -> Resu
         qr: Mutex::new(None),
         client: Mutex::new(None),
         runtime: Mutex::new(None),
+        logged_out: AtomicBool::new(false),
     });
     CORE.set(Arc::clone(&core))
         .map_err(|_| "core already started".to_string())?;
@@ -1337,7 +1340,24 @@ fn start_core(jvm: jni::JavaVM, callback: GlobalRef, files_dir: PathBuf) -> Resu
             if let Ok(mut slot) = thread_core.runtime.lock() {
                 *slot = Some(runtime.handle().clone());
             }
-            runtime.block_on(Arc::clone(&thread_core).run_bot());
+            runtime.block_on(async {
+                loop {
+                    let core = Arc::clone(&thread_core);
+                    core.logged_out.store(false, Ordering::SeqCst);
+                    core.run_bot().await;
+                    if core.logged_out.swap(false, Ordering::SeqCst) {
+                        log::info!("logged out by phone; resetting session for new pairing");
+                        let db = core.files_dir.join("zapfaster.db");
+                        for suffix in ["", "-wal", "-shm"] {
+                            let _ = std::fs::remove_file(format!("{}{}", db.display(), suffix));
+                        }
+                        core.set_state("starting");
+                        core.emit_state();
+                        continue;
+                    }
+                    break;
+                }
+            });
         })
         .map_err(|error| error.to_string())?;
     Ok(())
