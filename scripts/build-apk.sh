@@ -58,13 +58,16 @@ PY
 STAGE="$WORK/stage"
 rm -rf "$STAGE"
 for abi in arm64-v8a armeabi-v7a; do
-  lib="$ROOT/android/jniLibs/$abi/libzapfaster_core.so"
-  if [ ! -f "$lib" ]; then
-    echo "missing native library: $lib" >&2
+  dir="$ROOT/android/jniLibs/$abi"
+  if [ ! -f "$dir/libzapfaster_core.so" ]; then
+    echo "missing native core library: $dir/libzapfaster_core.so" >&2
     exit 1
   fi
-  mkdir -p "$STAGE/lib/$abi"
-  cp "$lib" "$STAGE/lib/$abi/libzapfaster_core.so"
+  for lib in "$dir"/lib*.so; do
+    [ -f "$lib" ] || continue
+    mkdir -p "$STAGE/lib/$abi"
+    cp "$lib" "$STAGE/lib/$abi/"
+  done
 done
 
 python3 - "$WORK/base.apk" "$STAGE" <<'PY'
