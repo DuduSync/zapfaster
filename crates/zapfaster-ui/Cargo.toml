@@ -1,0 +1,27 @@
+[package]
+name = "zapfaster-ui"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "zapfaster_ui"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zapfaster-core = { path = "../zapfaster-core" }
+egui = "0.33"
+egui-wgpu = { version = "0.33", features = ["winit"] }
+egui-winit = { version = "0.33", default-features = false, features = ["android-native-activity", "links"] }
+winit = "0.30"
+pollster = "0.2"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

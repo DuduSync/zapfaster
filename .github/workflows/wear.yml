@@ -49,6 +49,11 @@ jobs:
           cd crates/zapfaster-core
           cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../android/jniLibs build --release
 
+      - name: Build Rust egui UI for both ABIs
+        run: |
+          cd crates/zapfaster-ui
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../android/jniLibs build --release
+
       - name: Assemble signed APK
         run: bash scripts/build-apk.sh
 

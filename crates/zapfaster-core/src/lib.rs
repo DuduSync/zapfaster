@@ -1326,6 +1326,58 @@ fn start_core(jvm: jni::JavaVM, callback: GlobalRef, files_dir: PathBuf) -> Resu
 }
 
 // ---------------------------------------------------------------------------
+// Direct Rust UI API (no JNI hop for reading/sending)
+// ---------------------------------------------------------------------------
+
+pub fn ui_snapshot() -> String {
+    CORE.get()
+        .map(|c| c.snapshot_json())
+        .unwrap_or_else(|| r#"{"state":"starting","qr":""}"#.to_string())
+}
+
+pub fn ui_chats() -> String {
+    CORE.get()
+        .map(|c| c.chats_json())
+        .unwrap_or_else(|| "[]".to_string())
+}
+
+pub fn ui_messages(chat_id: &str) -> String {
+    CORE.get()
+        .map(|c| c.messages_json(chat_id))
+        .unwrap_or_else(|| "[]".to_string())
+}
+
+pub fn ui_send_text(chat_id: &str, text: &str) {
+    if let Some(core) = CORE.get() {
+        core.send_text(chat_id, text);
+    }
+}
+
+pub fn ui_mark_read(chat_id: &str) {
+    if let Some(core) = CORE.get() {
+        core.mark_read(chat_id);
+    }
+}
+
+pub fn ui_download_audio(msg_id: &str) {
+    if let Some(core) = CORE.get() {
+        core.download_audio(msg_id);
+    }
+}
+
+pub fn ui_send_voice(chat_id: &str, path: &str, duration_ms: u64) {
+    if let Some(core) = CORE.get() {
+        core.send_voice(chat_id, path, duration_ms);
+    }
+}
+
+pub fn ui_fetch_avatar(chat_id: &str) {
+    if let Some(core) = CORE.get() {
+        core.fetch_avatar(chat_id);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // JNI
 // ---------------------------------------------------------------------------
 
