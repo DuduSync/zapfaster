@@ -103,15 +103,21 @@ final class Ui {
 
         public CircleAvatar(Bitmap bitmap) {
             this.bitmap = bitmap;
-            paint.setShader(new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            paint.setShader(shader);
         }
 
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
-            float cx = bounds.centerX();
-            float cy = bounds.centerY();
             float radius = Math.min(bounds.width(), bounds.height()) / 2f;
-            canvas.drawCircle(cx, cy, radius, paint);
+            BitmapShader shader = (BitmapShader) paint.getShader();
+            if (shader != null) {
+                float scale = (radius * 2f) / Math.min(bitmap.getWidth(), bitmap.getHeight());
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                matrix.setScale(scale, scale);
+                shader.setLocalMatrix(matrix);
+            }
+            canvas.drawCircle(bounds.centerX(), bounds.centerY(), radius, paint);
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }

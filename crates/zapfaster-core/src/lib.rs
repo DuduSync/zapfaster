@@ -345,7 +345,7 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
         return None;
     }
     let group = id.ends_with("@g.us");
-    let name = conv
+    let mut name = conv
         .display_name
         .clone()
         .filter(|s| !s.is_empty())
@@ -353,6 +353,7 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
         .unwrap_or_default();
     let unread = conv.unread_count.unwrap_or(0);
     let mut messages = Vec::new();
+    let mut contact_push_name = String::new();
     for entry in &conv.messages {
         let Some(info) = entry.message.as_option() else {
             continue;
@@ -373,6 +374,9 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
         let sender = if from_me {
             "Você".to_string()
         } else if let Some(push_name) = info.push_name.clone().filter(|s| !s.is_empty()) {
+            if contact_push_name.is_empty() {
+                contact_push_name = push_name.clone();
+            }
             push_name
         } else if !participant.is_empty() {
             pretty_jid(&participant)
@@ -389,6 +393,9 @@ fn parse_history_conversation(conv: &wa::Conversation) -> Option<HistoryChat> {
             status: 0,
             raw: raw_for_media(body),
         });
+    }
+    if name.is_empty() {
+        name = contact_push_name;
     }
     messages.sort_by_key(|m| m.ts);
     if messages.len() > MAX_MESSAGES_PER_CHAT {
@@ -575,15 +582,13 @@ impl Core {
     }
 
     fn apply_history(&self, parsed: ParsedHistory) {
-        let ParsedHistory { chats, push_names } = parsed;
+        let ParsedHistory {
+            chats,
+            push_names: _,
+        } = parsed;
         if let Ok(mut archive) = self.archive.lock() {
             for chat in chats {
                 let mut name = chat.name;
-                if name.is_empty() {
-                    if let Some(push_name) = push_names.get(&chat.id) {
-                        name = push_name.clone();
-                    }
-                }
                 if name.is_empty() {
                     name = if chat.group {
                         "Grupo".to_string()

@@ -496,10 +496,11 @@ public final class MainActivity extends Activity implements Core.Listener {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 34));
 
-        TextView back = Ui.label(this, "‹", 30, Ui.TEXT, false);
+        ImageView back = new ImageView(this);
+        back.setImageResource(R.drawable.ic_back);
         int backSize = Ui.dp(this, 38);
         back.setLayoutParams(new LinearLayout.LayoutParams(backSize, backSize));
-        back.setGravity(Gravity.CENTER);
+        back.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         back.setBackground(Ui.rounded(Ui.SURFACE_2, 19, this));
         back.setOnClickListener(new View.OnClickListener() {
             @Override
