@@ -62,9 +62,9 @@ public final class MainActivity extends Activity implements Core.Listener {
         setContentView(root);
         handleIntent(getIntent());
         startCoreService();
-        Core.addListener(this);
-        refreshFromCore();
         requestNotificationPermission();
+        startActivity(new Intent(this, android.app.NativeActivity.class));
+        finish();
     }
 
     @Override

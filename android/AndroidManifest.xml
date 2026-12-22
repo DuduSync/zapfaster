@@ -26,6 +26,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="android.app.NativeActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:label="ZapFaster">
+            <meta-data android:name="android.app.lib_name" android:value="zapfaster_ui" />
+        </activity>
         <service
             android:name=".CoreService"
             android:exported="false"
