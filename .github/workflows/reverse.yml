@@ -33,7 +33,9 @@ jobs:
           chmod +x jadx/bin/jadx
 
       - name: Decompile classes
-        run: ./jadx/bin/jadx -d decompiled --no-res -j 4 base.apk
+        # JADX exits 3 when some obfuscated classes fail to decompile; keep the
+        # thousands that did decompile.
+        run: ./jadx/bin/jadx -d decompiled --no-res -j 4 base.apk || true
 
       - name: Pack relevant sources
         run: |
@@ -50,3 +52,4 @@ jobs:
 # touch
 # fix unzip
 # fix jadx path
+# tolerate jadx partial errors
