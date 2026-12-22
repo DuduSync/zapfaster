@@ -110,15 +110,18 @@ final class MessageAdapter extends BaseAdapter {
             row.setPadding(pad, Ui.dp(context, 2), pad, Ui.dp(context, 2));
             holder = new Holder();
 
+            LinearLayout stack = new LinearLayout(context);
+            stack.setOrientation(LinearLayout.VERTICAL);
+
             LinearLayout bubble = new LinearLayout(context);
-            bubble.setOrientation(LinearLayout.VERTICAL);
-            int hpad = Ui.dp(context, 10);
-            bubble.setPadding(hpad, Ui.dp(context, 7), hpad, Ui.dp(context, 5));
+            bubble.setOrientation(LinearLayout.HORIZONTAL);
+            int hpad = Ui.dp(context, 12);
+            bubble.setPadding(hpad, Ui.dp(context, 8), hpad, Ui.dp(context, 8));
 
             holder.text = new TextView(context);
             holder.text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             holder.text.setTextColor(Ui.TEXT);
-            holder.text.setMaxWidth(Ui.dp(context, 132));
+            holder.text.setMaxWidth(Ui.dp(context, 150));
             holder.text.setMaxLines(12);
             holder.text.setEllipsize(android.text.TextUtils.TruncateAt.END);
             holder.text.setTextIsSelectable(false);
@@ -126,11 +129,14 @@ final class MessageAdapter extends BaseAdapter {
 
             holder.meta = new TextView(context);
             holder.meta.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9);
-            holder.meta.setTextColor(0xFF9FC3B6);
-            holder.meta.setGravity(Gravity.END);
-            bubble.addView(holder.meta);
+            holder.meta.setTextColor(Ui.TEXT_MUTED);
+            LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            metaParams.topMargin = Ui.dp(context, 3);
+            stack.addView(bubble);
+            stack.addView(holder.meta, metaParams);
 
-            row.addView(bubble);
+            row.addView(stack);
             row.setTag(holder);
         } else {
             holder = (Holder) row.getTag();
@@ -139,8 +145,11 @@ final class MessageAdapter extends BaseAdapter {
         JSONObject message = item.message;
         boolean out = item.type == OUTGOING;
         row.setGravity(out ? Gravity.END : Gravity.START);
-        LinearLayout bubble = (LinearLayout) row.getChildAt(0);
-        bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 8, context));
+        LinearLayout stack = (LinearLayout) row.getChildAt(0);
+        stack.setGravity(out ? Gravity.END : Gravity.START);
+        LinearLayout bubble = (LinearLayout) stack.getChildAt(0);
+        bubble.setBackground(Ui.rounded(out ? Ui.BUBBLE_OUT : Ui.BUBBLE_IN, 12, context));
+        holder.meta.setGravity(out ? Gravity.END : Gravity.START);
         holder.text.setText(message.optString("text"));
         final String msgId = message.optString("id");
         String text = message.optString("text");

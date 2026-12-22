@@ -49,10 +49,10 @@ final class ChatAdapter extends BaseAdapter {
             row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            int pad = Ui.dp(context, 9);
-            row.setPadding(pad, Ui.dp(context, 5), pad, Ui.dp(context, 5));
-            row.setMinimumHeight(Ui.dp(context, 52));
-            row.setBackground(Ui.ripple(0x00000000, 0, context));
+            int pad = Ui.dp(context, 8);
+            row.setPadding(pad, Ui.dp(context, 4), pad, Ui.dp(context, 4));
+            row.setMinimumHeight(Ui.dp(context, 48));
+            row.setBackground(Ui.ripple(Ui.SURFACE, 24, context));
 
             holder = new Holder();
             holder.avatar = new TextView(context);
@@ -89,13 +89,13 @@ final class ChatAdapter extends BaseAdapter {
             center.addView(holder.last);
 
             holder.unread = new TextView(context);
-            int badge = Ui.dp(context, 18);
+            int badge = Ui.dp(context, 8);
             holder.unread.setLayoutParams(new LinearLayout.LayoutParams(badge, badge));
             holder.unread.setGravity(Gravity.CENTER);
             holder.unread.setTextColor(0xFF062015);
             holder.unread.setTextSize(TypedValueCompat.sp(context, 9));
             holder.unread.setTypeface(Typeface.create("sans-serif-bold", Typeface.BOLD));
-            holder.unread.setBackground(Ui.rounded(Ui.GREEN, 9, context));
+            holder.unread.setBackground(Ui.rounded(Ui.GREEN, 4, context));
             holder.unread.setVisibility(View.GONE);
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(badge, badge);
             badgeParams.leftMargin = Ui.dp(context, 5);
@@ -123,7 +123,7 @@ final class ChatAdapter extends BaseAdapter {
         int unread = chat.optInt("unread");
         if (unread > 0) {
             holder.unread.setVisibility(View.VISIBLE);
-            holder.unread.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            holder.unread.setText("");
         } else {
             holder.unread.setVisibility(View.GONE);
         }

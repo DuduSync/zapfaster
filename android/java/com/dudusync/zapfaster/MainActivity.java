@@ -51,6 +51,7 @@ public final class MainActivity extends Activity implements Core.Listener {
     private android.media.MediaRecorder recorder;
     private java.io.File recordingFile;
     private long recordStart;
+    private View composeOverlay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -400,23 +401,26 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
         visibleChat = null;
-        LinearLayout layout = column(34, 26, 18);
+        LinearLayout layout = column(4, 4, 8);
+
+        TextView clock = Ui.label(this,
+                new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()),
+                20, Ui.TEXT, true);
+        clock.setGravity(Gravity.CENTER);
+        layout.addView(clock, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 28)));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(Ui.dp(this, 26));
-        header.setPadding(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
-        TextView brand = Ui.label(this, "ZapFaster", 16, Ui.TEXT, true);
-        header.addView(brand, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        View dot = new View(this);
-        int size = Ui.dp(this, 7);
-        dot.setBackground(Ui.rounded("connected".equals(state) ? Ui.GREEN : Ui.AMBER, 4, this));
-        header.addView(dot, new LinearLayout.LayoutParams(size, size));
+        header.setMinimumHeight(Ui.dp(this, 32));
+        TextView menu = Ui.label(this, "☰", 21, Ui.TEXT, false);
+        header.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
+        TextView brand = Ui.label(this, "WhatsApp", 17, Ui.TEXT, true);
+        header.addView(brand);
         LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
-                Ui.dp(this, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
-        headerParams.gravity = Gravity.CENTER_HORIZONTAL;
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.bottomMargin = Ui.dp(this, 6);
         layout.addView(header, headerParams);
 
         if (chats.length() == 0) {
@@ -430,10 +434,11 @@ public final class MainActivity extends Activity implements Core.Listener {
         }
 
         ListView list = new ListView(this);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(0xFF1C2A24));
-        list.setDividerHeight(Ui.dp(this, 1));
+        list.setDivider(new android.graphics.drawable.ColorDrawable(0x00000000));
+        list.setDividerHeight(Ui.dp(this, 7));
         list.setCacheColorHint(0);
         list.setScrollingCacheEnabled(false);
+        list.setVerticalScrollBarEnabled(false);
         list.setFadingEdgeLength(0);
         chatAdapter = new ChatAdapter(this, chats);
         list.setAdapter(chatAdapter);
@@ -476,7 +481,14 @@ public final class MainActivity extends Activity implements Core.Listener {
             }
         }
 
-        LinearLayout layout = column(34, 34, 12);
+        LinearLayout layout = column(4, 8, 8);
+        TextView clock = Ui.label(this,
+                new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date()),
+                20, Ui.TEXT, true);
+        clock.setGravity(Gravity.CENTER);
+        layout.addView(clock, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 28)));
+
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -519,17 +531,8 @@ public final class MainActivity extends Activity implements Core.Listener {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
-                Ui.dp(this, 176), ViewGroup.LayoutParams.WRAP_CONTENT);
-        headerParams.gravity = Gravity.CENTER_HORIZONTAL;
-        layout.addView(header, headerParams);
-        View divider = new View(this);
-        divider.setBackgroundColor(0xFF1C2A24);
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        dividerParams.topMargin = Ui.dp(this, 5);
-        dividerParams.bottomMargin = Ui.dp(this, 3);
-        layout.addView(divider, dividerParams);
+        layout.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         messagesList = new ListView(this);
         messagesList.setDivider(null);
@@ -542,80 +545,73 @@ public final class MainActivity extends Activity implements Core.Listener {
         layout.addView(messagesList, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout composer = new LinearLayout(this);
-        composer.setOrientation(LinearLayout.HORIZONTAL);
-        composer.setGravity(Gravity.CENTER_VERTICAL);
-        composer.setBackground(Ui.rounded(Ui.SURFACE, 22, this));
-        int composerHeight = Ui.dp(this, 44);
-        composer.setMinimumHeight(composerHeight);
-        composer.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-
-        compose = new EditText(this);
-        compose.setBackground(null);
-        compose.setTextColor(Ui.TEXT);
-        compose.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        compose.setHint("Mensagem");
-        compose.setHintTextColor(Ui.TEXT_MUTED);
-        compose.setSingleLine(true);
-        compose.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        compose.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 4), 0);
-        compose.setText(draft);
-        compose.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                draft = s.toString();
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
-        compose.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_SEND
-                        || actionId == EditorInfo.IME_ACTION_DONE) {
-                    sendMessage();
-                    return true;
-                }
-                return false;
-            }
-        });
-        composer.addView(compose, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setGravity(Gravity.CENTER);
+        int btn = Ui.dp(this, 44);
         final ImageView mic = new ImageView(this);
         mic.setImageResource(R.drawable.ic_mic);
-        int micSize = Ui.dp(this, 36);
-        mic.setBackground(Ui.rounded(Ui.SURFACE_2, micSize / 2f, this));
-        mic.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
-        LinearLayout.LayoutParams micParams = new LinearLayout.LayoutParams(micSize, micSize);
-        micParams.leftMargin = Ui.dp(this, 4);
+        mic.setBackground(Ui.rounded(Ui.ACCENT, btn / 2f, this));
+        mic.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
         mic.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                toggleRecording(mic);
-            }
+            @Override public void onClick(View v) { toggleRecording(mic); }
         });
-        composer.addView(mic, micParams);
+        controls.addView(mic, new LinearLayout.LayoutParams(btn, btn));
+
+        ImageView keyboard = new ImageView(this);
+        keyboard.setImageResource(R.drawable.ic_send);
+        keyboard.setBackground(Ui.rounded(Ui.ACCENT, btn / 2f, this));
+        keyboard.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        LinearLayout.LayoutParams kbParams = new LinearLayout.LayoutParams(btn, btn);
+        kbParams.leftMargin = Ui.dp(this, 18);
+        keyboard.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showComposeOverlay(); }
+        });
+        controls.addView(keyboard, kbParams);
+        layout.addView(controls, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 56)));
+        setRoot(layout);
+        scrollToLatest();
+    }
+
+    private void showComposeOverlay() {
+        if (conversation == null) return;
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Ui.BG);
+        final EditText input = new EditText(this);
+        input.setHint("Mensagem");
+        input.setTextColor(Ui.TEXT);
+        input.setHintTextColor(Ui.TEXT_MUTED);
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        FrameLayout.LayoutParams inputParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48));
+        inputParams.topMargin = Ui.dp(this, 70);
+        overlay.addView(input, inputParams);
 
         ImageView send = new ImageView(this);
         send.setImageResource(R.drawable.ic_send);
-        int sendSize = Ui.dp(this, 36);
-        send.setBackground(Ui.rounded(Ui.ACCENT, sendSize / 2f, this));
-        send.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
-        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(sendSize, sendSize);
-        sendParams.leftMargin = Ui.dp(this, 5);
+        int btn = Ui.dp(this, 44);
+        send.setBackground(Ui.rounded(Ui.ACCENT, btn / 2f, this));
+        send.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        FrameLayout.LayoutParams sendParams = new FrameLayout.LayoutParams(btn, btn);
+        sendParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
+        sendParams.bottomMargin = Ui.dp(this, 18);
         send.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                sendMessage();
+            @Override public void onClick(View v) {
+                String text = input.getText().toString().trim();
+                if (!text.isEmpty() && conversation != null) Core.sendText(conversation, text);
+                root.removeView(overlay);
+                composeOverlay = null;
             }
         });
-        composer.addView(send, sendParams);
-
-        LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(
-                Ui.dp(this, 158), composerHeight);
-        composerParams.gravity = Gravity.CENTER_HORIZONTAL;
-        layout.addView(composer, composerParams);
-        setRoot(layout);
-        scrollToLatest();
+        overlay.addView(send, sendParams);
+        composeOverlay = overlay;
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        input.requestFocus();
     }
 
     private void sendMessage() {
@@ -630,6 +626,11 @@ public final class MainActivity extends Activity implements Core.Listener {
 
     @Override
     public void onBackPressed() {
+        if (composeOverlay != null) {
+            root.removeView(composeOverlay);
+            composeOverlay = null;
+            return;
+        }
         if (conversation != null) {
             conversation = null;
             visibleChat = null;

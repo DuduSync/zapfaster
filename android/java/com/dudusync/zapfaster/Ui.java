@@ -24,14 +24,14 @@ import java.util.Locale;
 final class Ui {
     private Ui() {}
 
-    static final int BG = 0xFF0A1014;
-    static final int SURFACE = 0xFF111B21;
+    static final int BG = 0xFF000000;
+    static final int SURFACE = 0xFF202C33;
     static final int SURFACE_2 = 0xFF202C33;
     static final int TEXT = 0xFFECE5DD;
-    static final int TEXT_DIM = 0xFFD1D7DB;
+    static final int TEXT_DIM = 0xFF8696A0;
     static final int TEXT_MUTED = 0xFF8696A0;
     static final int GREEN = 0xFF00A884;
-    static final int ACCENT = 0xFF25D366;
+    static final int ACCENT = 0xFF1DAA61;
     static final int BUBBLE_IN = 0xFF202C33;
     static final int BUBBLE_OUT = 0xFF144D37;
     static final int BLUE = 0xFF53BDEB;
