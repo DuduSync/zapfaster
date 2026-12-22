@@ -1344,7 +1344,7 @@ fn start_core(jvm: jni::JavaVM, callback: GlobalRef, files_dir: PathBuf) -> Resu
                 loop {
                     let core = Arc::clone(&thread_core);
                     core.logged_out.store(false, Ordering::SeqCst);
-                    core.run_bot().await;
+                    Arc::clone(&core).run_bot().await;
                     if core.logged_out.swap(false, Ordering::SeqCst) {
                         log::info!("logged out by phone; resetting session for new pairing");
                         let db = core.files_dir.join("zapfaster.db");
